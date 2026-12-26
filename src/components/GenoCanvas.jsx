@@ -1,3 +1,4 @@
+import { selectionOutline } from '../utils/pieceGeometry';
 import { placeLabel } from '../utils/labels';
 import React, { useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
@@ -192,12 +193,14 @@ export default function GenoCanvas({
   const raycasterRef = useRef(null);
   const mouseRef = useRef(null);
   const groundPlaneRef = useRef(null);
+  const rotationPlaneRef = useRef(null);
   const groundHitRef = useRef(null);
   const labelPointRef = useRef(null);
   raycasterRef.current ??= new THREE.Raycaster();
   mouseRef.current ??= new THREE.Vector2();
   groundPlaneRef.current ??= new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   groundHitRef.current ??= new THREE.Vector3();
+  rotationPlaneRef.current ??= new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   labelPointRef.current ??= new THREE.Vector3();
 
   // Funzione per risvegliare il render loop on-demand
@@ -429,17 +432,11 @@ export default function GenoCanvas({
     gazeGroup.add(hitSphere);
     gazeHandleMeshRef.current = hitSphere;
 
-    const ringGeo = new THREE.RingGeometry(1.12, 1.18, 36);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: '#2E473B',
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.45
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.y = 0.025;
-    gazeGroup.add(ringMesh);
+    const outline = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+      color: '#35644F', side: THREE.BackSide, toneMapped: false
+    }));
+    outline.name = 'selection-outline';
+    gazeGroup.add(outline);
 
     scene.add(gazeGroup);
     gazeIndicatorRef.current = gazeGroup;
@@ -472,6 +469,7 @@ export default function GenoCanvas({
       }
 
       cameraAnimationRef.current?.(now);
+      outline.material.color.set(darkRef.current ? '#B7DBC2' : '#35644F');
       if (controls.enabled) controls.update();
       if (darkRef.current) {
         scene.background = darkBackground;
@@ -571,8 +569,7 @@ export default function GenoCanvas({
       arrowHeadMat.dispose();
       hitSphereGeo.dispose();
       hitSphereMat.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
+      outline.material.dispose();
       renderer.dispose();
       if (container && renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -598,10 +595,9 @@ export default function GenoCanvas({
     }
 
     for (const piece of pieces) {
-      const isSelected = piece.id === selectedPieceId;
       let group = currentMeshes.get(piece.id);
       const previous = group?.userData.piece;
-      if (previous === piece && group.userData.isSelected === isSelected) continue;
+      if (previous === piece) continue;
 
       if (!group) {
         group = new THREE.Group();
@@ -610,7 +606,7 @@ export default function GenoCanvas({
         pivot.name = 'tilt-pivot';
         const body = new THREE.Mesh(
           createPieceGeometry(piece.shape, piece.size),
-          getPieceMaterial(piece.color, isSelected)
+          getPieceMaterial(piece.color)
         );
         body.castShadow = true;
         body.receiveShadow = true;
@@ -630,8 +626,8 @@ export default function GenoCanvas({
         updateGazePinOnGroup(pivot, piece);
         pivot.getObjectByName('front-dot').visible = false;
       }
-      if (previous?.color !== piece.color || group.userData.isSelected !== isSelected) {
-        body.material = getPieceMaterial(piece.color, isSelected);
+      if (previous?.color !== piece.color) {
+        body.material = getPieceMaterial(piece.color);
       }
 
       if (shapeChanged || previous.x !== piece.x || previous.y !== piece.y || previous.z !== piece.z ||
@@ -643,14 +639,19 @@ export default function GenoCanvas({
         transformsChanged = true;
       }
       group.userData.piece = piece;
-      group.userData.isSelected = isSelected;
     }
 
     const gaze = gazeIndicatorRef.current;
-    const selectedPiece = currentMeshes.get(selectedPieceId)?.userData.piece;
+    const selectedGroup = currentMeshes.get(selectedPieceId);
+    const selectedPiece = selectedGroup?.userData.piece;
     gaze.visible = Boolean(selectedPiece);
     if (selectedPiece) {
-      gaze.position.set(selectedPiece.x, (selectedPiece.y || 0) + 0.02, selectedPiece.z);
+      const pivot = selectedGroup.children[0];
+      const shell = gaze.getObjectByName('selection-outline');
+      shell.geometry = selectionOutline(pivot.children[0].geometry);
+      shell.position.copy(pivot.position);
+      shell.quaternion.copy(pivot.quaternion);
+      gaze.position.copy(selectedGroup.position);
       gaze.rotation.y = selectedPiece.rotationY || 0;
       gaze.updateMatrixWorld(true);
     }
@@ -1010,9 +1011,10 @@ export default function GenoCanvas({
     } else {
       if (e.shiftKey && selectedPieceIdRef.current) {
         const groundHit = groundHitRef.current;
-        if (raycasterRef.current.ray.intersectPlane(groundPlaneRef.current, groundHit)) {
-          const selPiece = piecesRef.current.find((p) => p.id === selectedPieceIdRef.current);
-          if (selPiece) {
+        const selPiece = piecesRef.current.find((p) => p.id === selectedPieceIdRef.current);
+        if (selPiece) {
+          rotationPlaneRef.current.constant = -(selPiece.y || 0);
+          if (raycasterRef.current.ray.intersectPlane(rotationPlaneRef.current, groundHit)) {
             if (onDragStart) onDragStart();
             interactionModeRef.current = 'rotate';
             activePieceIdRef.current = selPiece.id;
@@ -1036,11 +1038,14 @@ export default function GenoCanvas({
 
     const raycaster = raycasterRef.current;
     raycaster.setFromCamera(mouseRef.current, cameraRef.current);
-    const hit = raycaster.ray.intersectPlane(groundPlaneRef.current, groundHitRef.current);
-    if (!hit) return;
     const piece = pieceMeshesRef.current.get(pieceId)?.userData.piece;
     if (!piece) return;
-    if (interactionModeRef.current === 'rotate') {
+    const rotating = interactionModeRef.current === 'rotate';
+    rotationPlaneRef.current.constant = -(piece.y || 0);
+    const plane = rotating ? rotationPlaneRef.current : groundPlaneRef.current;
+    const hit = raycaster.ray.intersectPlane(plane, groundHitRef.current);
+    if (!hit) return;
+    if (rotating) {
       const angle = Math.round(Math.atan2(hit.x - piece.x, hit.z - piece.z) * 100) / 100;
       if (angle !== (piece.rotationY || 0)) onUpdatePiece(pieceId, { rotationY: angle });
     } else {

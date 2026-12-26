@@ -14,7 +14,6 @@ export function getPieceDimensions(piece) {
   let collisionRadius = w * 0.62;
   let topRadius = w * 0.52;
   let gazeY = h * 0.76;
-  let gazeZ = (w * 0.85) / 2;
 
   switch (piece.shape) {
     case 'pawn':
@@ -22,7 +21,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * .56;
       topRadius = w * .28;
       gazeY = h - w * .41;
-      gazeZ = w * .41;
       break;
     case 'pebble':
       baseHeight = w * .71;
@@ -30,7 +28,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * .73;
       topRadius = w * .38;
       gazeY = w * .34;
-      gazeZ = w * .725;
       break;
     case 'arch':
       baseWidth = w * 1.68;
@@ -38,7 +35,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * .9;
       topRadius = w * .36;
       gazeY = h - w * .2;
-      gazeZ = w * .36;
       break;
     case 'cylinder':
       baseHeight = h;
@@ -47,7 +43,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * 0.58;
       topRadius = w * 0.5;
       gazeY = h * 0.76;
-      gazeZ = w * 0.53;
       break;
 
     case 'cube': {
@@ -58,7 +53,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = s * 0.64;
       topRadius = s * 0.52;
       gazeY = s * 0.72;
-      gazeZ = s * 0.5;
       break;
     }
 
@@ -69,7 +63,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * 0.68;
       topRadius = w * 0.62;
       gazeY = 0.32;
-      gazeZ = w * 0.52;
       break;
 
     case 'sphere': {
@@ -81,7 +74,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = Math.max(radius, w * 0.58);
       topRadius = radius * 0.55;
       gazeY = baseH + radius * 1.05;
-      gazeZ = radius * 0.99;
       break;
     }
 
@@ -92,7 +84,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * 0.62;
       topRadius = w * 0.45;
       gazeY = h * 0.72;
-      gazeZ = (w * 1.1) * 0.45;
       break;
 
     case 'box':
@@ -103,7 +94,6 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * 0.62;
       topRadius = w * 0.52;
       gazeY = h * 0.76;
-      gazeZ = (w * 0.85) * 0.5;
       break;
   }
 
@@ -136,7 +126,6 @@ export function getPieceDimensions(piece) {
     collisionRadius,
     topRadius,
     gazeY,
-    gazeZ,
     width: w,
     multiplier: m
   };

@@ -24,16 +24,16 @@ export const PIECE_SIZES = [
 ];
 
 export const PIECE_COLORS = [
-  { id: 'ash', name: 'Frassino naturale', hex: '#E4D5C1', border: '#C5B39B', isWood: true, grainDarkness: 0.11, roughness: 0.58 },
-  { id: 'walnut', name: 'Noce scuro', hex: '#5C4433', border: '#3E2C20', isWood: true, grainDarkness: 0.18, roughness: 0.52 },
-  { id: 'terracotta', name: 'Rosso terracotta', hex: '#B85540', border: '#96402D', isWood: false, grainDarkness: 0.05, roughness: 0.68 },
-  { id: 'fjord', name: 'Blu fiordo', hex: '#48657F', border: '#354E64', isWood: false, grainDarkness: 0.05, roughness: 0.66 },
-  { id: 'sage', name: 'Verde salvia', hex: '#5B7B65', border: '#45614E', isWood: false, grainDarkness: 0.05, roughness: 0.66 },
-  { id: 'ochre', name: 'Giallo ocra', hex: '#C8963E', border: '#A3772A', isWood: false, grainDarkness: 0.05, roughness: 0.64 },
-  { id: 'chalk', name: 'Bianco gesso', hex: '#ECE8DF', border: '#CCC5B7', isWood: false, grainDarkness: 0.04, roughness: 0.72 },
-  { id: 'basalt', name: 'Nero basalto', hex: '#282B2E', border: '#151719', isWood: false, grainDarkness: 0.06, roughness: 0.62 },
-  { id: 'lavender', name: 'Lavanda nordica', hex: '#8E809A', border: '#71647D', isWood: false, grainDarkness: 0.05, roughness: 0.68 },
-  { id: 'peach', name: 'Pesca tenue', hex: '#D6836B', border: '#B56953', isWood: false, grainDarkness: 0.05, roughness: 0.66 }
+  { id: 'ash', name: 'Frassino naturale', hex: '#E4D5C1', border: '#C5B39B', isWood: true, roughness: 0.58 },
+  { id: 'walnut', name: 'Noce scuro', hex: '#5C4433', border: '#3E2C20', isWood: true, roughness: 0.52 },
+  { id: 'terracotta', name: 'Rosso terracotta', hex: '#B85540', border: '#96402D', isWood: false, roughness: 0.68 },
+  { id: 'fjord', name: 'Blu fiordo', hex: '#48657F', border: '#354E64', isWood: false, roughness: 0.66 },
+  { id: 'sage', name: 'Verde salvia', hex: '#5B7B65', border: '#45614E', isWood: false, roughness: 0.66 },
+  { id: 'ochre', name: 'Giallo ocra', hex: '#C8963E', border: '#A3772A', isWood: false, roughness: 0.64 },
+  { id: 'chalk', name: 'Bianco gesso', hex: '#ECE8DF', border: '#CCC5B7', isWood: false, roughness: 0.72 },
+  { id: 'basalt', name: 'Nero basalto', hex: '#282B2E', border: '#151719', isWood: false, roughness: 0.62 },
+  { id: 'lavender', name: 'Lavanda nordica', hex: '#8E809A', border: '#71647D', isWood: false, roughness: 0.68 },
+  { id: 'peach', name: 'Pesca tenue', hex: '#D6836B', border: '#B56953', isWood: false, roughness: 0.66 }
 ];
 
 export const LINK_TYPES = [
