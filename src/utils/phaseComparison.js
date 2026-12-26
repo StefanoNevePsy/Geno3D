@@ -1,3 +1,4 @@
+import { phaseAt, animationFrames } from './timeline.js';
 import * as THREE from 'three';
 import { DEFAULT_PHASES } from '../constants';
 import { createCameraForProjection, drawOverlayLabelsAndGaze } from './exportUtils';
@@ -7,10 +8,6 @@ const GHOST_COLORS = ['#3d6385', '#a35635'];
 const EMPTY = { pieces: [], links: [] };
 const POSE = ['x', 'y', 'z', 'rotationX', 'rotationY', 'rotationZ'];
 const TINT = '#f5f2eb';
-const HOLD = 600;
-const TRAVEL = 1500;
-export const TIMELINE_DURATION = HOLD * 3 + TRAVEL * 2;
-
 function normalizeName(piece) {
   const name = piece.name?.trim().normalize('NFC').toLocaleLowerCase('it');
   return name && !['senza nome', 'nuovo membro'].includes(name) ? name : null;
@@ -78,13 +75,6 @@ function setOpacity(model, opacity) {
     }
     material.opacity = opacity;
   });
-}
-
-function phaseAt(time) {
-  const firstEnd = HOLD + TRAVEL;
-  const secondStart = firstEnd + HOLD;
-  if (time <= firstEnd) return [0, THREE.MathUtils.clamp((time - HOLD) / TRAVEL, 0, 1)];
-  return [1, THREE.MathUtils.clamp((time - secondStart) / TRAVEL, 0, 1)];
 }
 
 function caption(ctx, text, color, x, y, width) {
@@ -166,17 +156,46 @@ export function createPhaseComparison(phasesData, tray) {
 
   const motion = new THREE.Group();
   const timeline = new Map();
-  const segments = (index) => {
-    if (!timeline.has(index)) {
-      timeline.set(index, pairPieces(phases[index].pieces, phases[index + 1].pieces).map(([a, b]) => ({
-        a, b,
-        first: a && animatedModel(a),
-        second: b && (!a || !sameLook(a, b)) ? animatedModel(b) : null,
-        pose: {}
-      })));
+  // Reuse a local mesh per connection. Only its transform changes in playback.
+  const segments = (from, to) => {
+    const key = from + '-' + to;
+    if (timeline.has(key)) return timeline.get(key);
+    const models = pairPieces(phases[from].pieces, phases[to].pieces).map(([a, b]) => ({
+      a, b,
+      first: a && animatedModel(a),
+      second: b && (!a || !sameLook(a, b)) ? animatedModel(b) : null,
+      pose: {}
+    }));
+    const threads = new Map();
+    for (const phase of [from, to]) {
+      const side = phase === from ? 'a' : 'b';
+      const indices = new Map(models.map((model, i) => [model[side]?.id, i]));
+      for (const link of phases[phase].links) {
+        const i = indices.get(link.sourceId), j = indices.get(link.targetId);
+        if (i == null || j == null) continue;
+        const id = [Math.min(i,j), Math.max(i,j), link.type].join('-');
+        if (!threads.has(id)) {
+          const left = models[i], right = models[j];
+          const a = left[side], b = right[side];
+          const length = Math.max(1, Math.hypot(a.x-b.x, a.z-b.z));
+          const mesh = buildLinkMeshGroup(link, { x: 0, z: 0 }, { x: length, z: 0 });
+          mesh.traverse(part => {
+            if (part.geometry) geometries.add(part.geometry);
+            if (part.material) materials.add(part.material);
+          });
+          threads.set(id, { left, right, mesh, length });
+        }
+        threads.get(id)[side] = true;
+      }
     }
-    return timeline.get(index);
+    const result = { models, threads };
+    timeline.set(key, result);
+    return result;
   };
+  const up = new THREE.Vector3(0, 1, 0);
+  const side = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const direction = new THREE.Vector3();
 
   const frame = (ctx, camera, group, labels, view, x, y, width, height, compact = false) => {
     const size = renderer.domElement;
@@ -197,14 +216,16 @@ export function createPhaseComparison(phasesData, tray) {
     }
   };
 
-  const draw = (canvas, { mode, view, reference, labels, framing, time = 0 }) => {
+  const draw = (canvas, { mode, view, reference, labels, framing, route = [0,1,2], showLinks = true, time = 0 }) => {
     const ctx = canvas.getContext('2d');
     const { width, height } = canvas;
     const panelCount = mode === 'side' ? 3 : 1;
     const gap = panelCount > 1 ? Math.round(width * 0.006) : 0;
     const panelWidth = Math.floor((width - gap * (panelCount - 1)) / panelCount);
     const header = Math.round(panelWidth * 0.07);
-    const camera = createCameraForProjection(view, panelWidth / (height - header), null, allPieces, framing);
+    const visiblePieces = mode === 'motion' ? route.flatMap(i => phases[i].pieces)
+      : mode === 'ghost' ? phases.slice(0, reference+1).flatMap(phase => phase.pieces) : allPieces;
+    const camera = createCameraForProjection(view, panelWidth / (height - header), null, visiblePieces, framing);
     ctx.fillStyle = '#dbd6cb';
     ctx.fillRect(0, 0, width, height);
 
@@ -223,11 +244,12 @@ export function createPhaseComparison(phasesData, tray) {
       caption(ctx, `${DEFAULT_PHASES[reference].shortName} · ${legend}`, '#293b32', 0, 0, width);
       frame(ctx, camera, group, labels ? phase.pieces : [], view, 0, header, width, height - header);
     } else {
-      const [index, progress] = phaseAt(time);
+      const [from, to, progress] = phaseAt(time, route);
+      const { models, threads } = segments(from, to);
       const t = progress * progress * (3 - 2 * progress);
       const frameLabels = [];
       motion.clear();
-      for (const { a, b, first, second, pose } of segments(index)) {
+      for (const { a, b, first, second, pose } of models) {
         if (a && b) {
           for (const key of POSE) {
             const start = a[key] || 0;
@@ -251,9 +273,27 @@ export function createPhaseComparison(phasesData, tray) {
         const visible = a && b ? (t < 0.5 ? a : b) : (a && t < 0.55 ? a : b && t > 0.45 ? b : null);
         if (labels && visible) frameLabels.push({ ...visible, ...pose, role: '' });
       }
+      if (showLinks) {
+        for (const { left, right, mesh, length, a, b } of threads.values()) {
+          const start = left.pose, end = right.pose;
+          direction.set(end.x-start.x, (end.y || 0)-(start.y || 0), end.z-start.z);
+          const distance = direction.length();
+          if (distance < .05) continue;
+          // Keep the thread's arch upright even when its endpoints swap sides.
+          side.crossVectors(direction, up).normalize();
+          if (!side.lengthSq()) side.set(0,0,1);
+          mesh.matrixAutoUpdate = false;
+          normal.crossVectors(side, direction).normalize();
+          mesh.matrix.makeBasis(direction.multiplyScalar(1/length), normal, side);
+          mesh.matrix.setPosition(start.x, start.y || 0, start.z);
+          mesh.matrixWorldNeedsUpdate = true;
+          setOpacity(mesh, a && b ? 1 : a ? 1-t : t);
+          motion.add(mesh);
+        }
+      }
       const title = progress === 0 || progress === 1
-        ? DEFAULT_PHASES[index + Number(progress === 1)].shortName
-        : `${DEFAULT_PHASES[index].shortName} → ${DEFAULT_PHASES[index + 1].shortName}`;
+        ? DEFAULT_PHASES[progress === 1 ? to : from].shortName
+        : `${DEFAULT_PHASES[from].shortName} → ${DEFAULT_PHASES[to].shortName}`;
       caption(ctx, title, '#293b32', 0, 0, width);
       frame(ctx, camera, motion, frameLabels, view, 0, header, width, height - header);
     }
@@ -270,23 +310,23 @@ export function createPhaseComparison(phasesData, tray) {
   };
 }
 
-export async function encodeComparisonGif(draw, signal, onProgress) {
+export async function encodeComparisonGif(draw, signal, onProgress, route, speed) {
   const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 480;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const gif = GIFEncoder();
-  const frames = 60;
-  for (let index = 0; index <= frames; index++) {
+  const frames = animationFrames(route, speed);
+  for (let index = 0; index < frames.length; index++) {
     if (signal.aborted) return null;
-    draw(canvas, index / frames * TIMELINE_DURATION);
+    draw(canvas, frames[index].time);
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const palette = quantize(data, 192);
     gif.writeFrame(applyPalette(data, palette), canvas.width, canvas.height, {
-      palette, delay: TIMELINE_DURATION / frames, repeat: 0
+      palette, delay: frames[index].delay, repeat: 0
     });
-    onProgress(index / frames);
+    onProgress((index+1) / frames.length);
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   gif.finish();

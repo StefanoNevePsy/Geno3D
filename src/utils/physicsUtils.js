@@ -1,4 +1,5 @@
-import { PIECE_SIZES, TRAY_PLAYABLE_RADIUS } from '../constants';
+import { PIECE_SIZES, TRAY_PLAYABLE_RADIUS } from '../constants.js';
+import { createPieceGeometry, tiltedBounds } from './pieceGeometry.js';
 
 // Calcola dimensioni fisiche base e dimensioni effettive considerando eventuale inclinazione/ribaltamento (rotationX, rotationZ)
 export function getPieceDimensions(piece) {
@@ -16,6 +17,29 @@ export function getPieceDimensions(piece) {
   let gazeZ = (w * 0.85) / 2;
 
   switch (piece.shape) {
+    case 'pawn':
+      baseWidth = baseDepth = w * 1.12;
+      collisionRadius = w * .56;
+      topRadius = w * .28;
+      gazeY = h - w * .41;
+      gazeZ = w * .41;
+      break;
+    case 'pebble':
+      baseHeight = w * .71;
+      baseWidth = baseDepth = w * 1.46;
+      collisionRadius = w * .73;
+      topRadius = w * .38;
+      gazeY = w * .34;
+      gazeZ = w * .725;
+      break;
+    case 'arch':
+      baseWidth = w * 1.68;
+      baseDepth = w * .72;
+      collisionRadius = w * .9;
+      topRadius = w * .36;
+      gazeY = h - w * .2;
+      gazeZ = w * .36;
+      break;
     case 'cylinder':
       baseHeight = h;
       baseWidth = w * 1.14;
@@ -23,7 +47,7 @@ export function getPieceDimensions(piece) {
       collisionRadius = w * 0.58;
       topRadius = w * 0.5;
       gazeY = h * 0.76;
-      gazeZ = w * 0.55;
+      gazeZ = w * 0.53;
       break;
 
     case 'cube': {
@@ -57,7 +81,7 @@ export function getPieceDimensions(piece) {
       collisionRadius = Math.max(radius, w * 0.58);
       topRadius = radius * 0.55;
       gazeY = baseH + radius * 1.05;
-      gazeZ = radius * 0.96;
+      gazeZ = radius * 0.99;
       break;
     }
 
@@ -88,15 +112,13 @@ export function getPieceDimensions(piece) {
   const rz = piece.rotationZ || 0;
   let height = baseHeight;
 
-  if (Math.abs(rx) > 0.01 || Math.abs(rz) > 0.01) {
+  if (Math.abs(rx) >= 0.001 || Math.abs(rz) >= 0.001) {
     const cosX = Math.abs(Math.cos(rx));
     const sinX = Math.abs(Math.sin(rx));
     const cosZ = Math.abs(Math.cos(rz));
     const sinZ = Math.abs(Math.sin(rz));
 
-    // Altezza del bounding box ruotato attorno a X e Z
-    const hAfterX = baseHeight * cosX + baseDepth * sinX;
-    height = hAfterX * cosZ + baseWidth * sinZ;
+    height = tiltedBounds(createPieceGeometry(piece.shape, sizeDef.id), rx, rz).height;
 
     // Raggio orizzontale aumentato se il pezzo è sdraiato
     const horizontalReach = Math.max(

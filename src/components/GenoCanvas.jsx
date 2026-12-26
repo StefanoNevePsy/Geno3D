@@ -1,3 +1,4 @@
+import { placeLabel } from '../utils/labels';
 import React, { useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import * as THREE from 'three';
@@ -98,11 +99,12 @@ function drawPiecePreview(renderer, preview, { piece, canvas }, isDark) {
   body.geometry = createPieceGeometry(piece.shape, piece.size);
   body.material = getPieceMaterial(piece.color);
   updateGazePinOnGroup(pieceGroup, piece);
-  // L'inquadratura è costante per forma, così le tre altezze restano confrontabili.
-  const flat = piece.shape === 'token';
+  pieceGroup.rotation.y = piece.rotationY || 0;
+  // Mantieni visibili i dettagli anche sui pezzi più piccoli.
+  const flat = piece.shape === 'token' || piece.shape === 'pebble';
   const compact = piece.shape === 'cube' || piece.shape === 'sphere';
-  const centerY = flat ? 0.18 : compact ? 1.15 : 1.55;
-  camera.zoom = flat ? 1.7 : compact ? 1.22 : 1;
+  const centerY = getPieceDimensions(piece).baseHeight / 2;
+  camera.zoom = (flat ? 1.8 : compact ? 1.26 : 1) * (piece.size === 'short' ? 1.45 : piece.size === 'medium' ? 1.19 : 1);
   camera.position.copy(viewDirection);
   camera.position.y += centerY;
   camera.lookAt(0, centerY, 0);
@@ -214,6 +216,14 @@ export default function GenoCanvas({
     const currentPieces = piecesRef.current || [];
     const tempVec = labelPointRef.current;
 
+    const placed = [];
+    // Read sizes together before updating transforms.
+    for (const domEl of labelDomMapRef.current.values()) {
+      if (!domEl._width) {
+        domEl._width = domEl.offsetWidth;
+        domEl._height = domEl.offsetHeight;
+      }
+    }
     for (const p of currentPieces) {
       const domEl = labelDomMapRef.current.get(p.id);
       if (!domEl) continue;
@@ -230,7 +240,13 @@ export default function GenoCanvas({
         }
       } else {
         const tx = Math.round(((tempVec.x + 1) * width) * 5) / 10;
-        const ty = Math.round(((-tempVec.y + 1) * height) * 5) / 10;
+        const anchor = Math.round(((-tempVec.y + 1) * height) * 5) / 10;
+        const ty = placeLabel(placed, tx-domEl._width/2, anchor-domEl._height,
+          domEl._width, domEl._height, height) + domEl._height;
+        if (domEl._lift !== anchor-ty) {
+          domEl._lift = anchor-ty;
+          domEl.style.setProperty('--leader', Math.max(0, anchor-ty) + 'px');
+        }
 
         if (domEl._lastVis !== true) {
           domEl._lastVis = true;
@@ -497,6 +513,7 @@ export default function GenoCanvas({
       const previous = boundsRef.current;
       boundsRef.current = { left, top, width: w, height: h };
       if (w !== previous.width || h !== previous.height) {
+        for (const label of labelDomMapRef.current.values()) label._width = 0;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
       }
@@ -622,7 +639,7 @@ export default function GenoCanvas({
         applyPieceTransform3D(group, piece);
         group.updateMatrixWorld(true);
         const { height } = getPieceDimensions(piece);
-        group.userData.labelPosition.set(piece.x, (piece.y || 0) + height + 0.42, piece.z);
+        group.userData.labelPosition.set(piece.x, (piece.y || 0) + height + 0.32, piece.z);
         transformsChanged = true;
       }
       group.userData.piece = piece;
@@ -708,12 +725,21 @@ export default function GenoCanvas({
       return;
     }
 
+    const from = new THREE.Spherical().setFromVector3(startPos.sub(startTarget));
+    const to = new THREE.Spherical().setFromVector3(targetPos.clone().sub(targetLookAt));
+    const delta = to.theta - from.theta;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const duration = 280 + 110 * Math.abs(turn);
     const startTime = performance.now();
     cameraAnimationRef.current = (time) => {
-      const progress = Math.min((time - startTime) / 360, 1);
+      const progress = THREE.MathUtils.clamp((time - startTime) / duration, 0, 1);
       const ease = 1 - (1 - progress) ** 3;
-      camera.position.lerpVectors(startPos, targetPos, ease);
       controls.target.lerpVectors(startTarget, targetLookAt, ease);
+      camera.position.setFromSphericalCoords(
+        THREE.MathUtils.lerp(from.radius, to.radius, ease),
+        THREE.MathUtils.lerp(from.phi, to.phi, ease),
+        from.theta + turn * ease
+      ).add(controls.target);
       if (progress < 1) wakeUpRenderRef.current();
       else cameraAnimationRef.current = null;
     };
@@ -1140,6 +1166,12 @@ export default function GenoCanvas({
               title={piece.role ? `${piece.name || 'Senza nome'} · ${piece.role}` : undefined}
               ref={(el) => {
                 if (el) {
+                  const content = el.textContent;
+                  if (el._content !== content || el._selected !== isSelected) {
+                    el._content = content;
+                    el._selected = isSelected;
+                    el._width = 0;
+                  }
                   labelDomMapRef.current.set(piece.id, el);
                 } else {
                   labelDomMapRef.current.delete(piece.id);
@@ -1147,6 +1179,12 @@ export default function GenoCanvas({
               }}
               onClick={(e) => {
                 e.stopPropagation();
+                if (placementPieceId) {
+                  if (piece.id !== placementPieceId) {
+                    onPlacePiece(placementPieceId, calculateDragPosition(piece.x, piece.z, placementPieceId, pieces));
+                  }
+                  return;
+                }
                 if (e.shiftKey && selectedPieceId && selectedPieceId !== piece.id) {
                   const selPiece = pieces.find((p) => p.id === selectedPieceId);
                   if (selPiece) {

@@ -2,6 +2,18 @@ import React from 'react';
 
 export default function ShapeIcon({ shapeId }) {
   switch (shapeId) {
+    case 'pawn':
+    case 'pebble':
+    case 'arch':
+      return (
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <path d={{
+            pawn: 'M9 10a5 5 0 1 1 6 0q0 6 4 9v2H5v-2q4-3 4-9Z',
+            pebble: 'M2 14C2 4 21 3 22 14C22 21 2 21 2 14Z',
+            arch: 'M3 21V12a9 9 0 1 1 18 0v9h-5V12a4 4 0 0 0-8 0v9Z'
+          }[shapeId]} />
+        </svg>
+      );
     case 'cylinder':
       return (
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

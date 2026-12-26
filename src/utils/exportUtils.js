@@ -1,3 +1,4 @@
+import { placeLabel } from './labels';
 import * as THREE from 'three';
 import {
   CAMERA_PROJECTIONS,
@@ -187,6 +188,7 @@ export function drawOverlayLabelsAndGaze(ctx, width, height, camera, pieces, pro
     });
   }
 
+  const placed = [];
   // 2. Disegna badge con Nome e Ruolo per ogni membro
   pieces.forEach((p) => {
     const dims = getPieceDimensions(p);
@@ -224,7 +226,16 @@ export function drawOverlayLabelsAndGaze(ctx, width, height, camera, pieces, pro
 
     const bx = Math.max(2, Math.min(width - boxW - 2, x - boxW / 2));
     const labelTop = projectionId === 'top' ? y - boxH / 2 : y - boxH - 5 * scaleFactor;
-    const by = Math.max(2, Math.min(height - boxH - 2, labelTop));
+    const preferred = Math.max(2, Math.min(height - boxH - 2, labelTop));
+    const by = placeLabel(placed, bx, preferred, boxW, boxH, height, 4*scaleFactor);
+    if (by < preferred) {
+      ctx.strokeStyle = 'rgba(58,72,61,.65)';
+      ctx.lineWidth = scaleFactor;
+      ctx.beginPath();
+      ctx.moveTo(x, by+boxH);
+      ctx.lineTo(x, preferred+boxH);
+      ctx.stroke();
+    }
 
     // Ombra morbida
     ctx.shadowColor = 'rgba(29, 36, 33, 0.14)';

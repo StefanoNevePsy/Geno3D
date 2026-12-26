@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, RotateCw, RotateCcw } from 'lucide-react';
 import { PIECE_SHAPES, PIECE_SIZES, PIECE_COLORS } from '../constants';
 import ShapeIcon from './ShapeIcon';
 import PieceAppearanceFields from './PieceAppearanceFields';
@@ -11,6 +11,9 @@ const PRESETS = [
   { name: 'Madre', role: 'Genitrice', shape: 'cylinder', size: 'tall', color: 'ochre' },
   { name: 'Figlio/a', role: 'Bambino/a', shape: 'cube', size: 'short', color: 'terracotta' },
   { name: 'Nonno/a', role: 'I Generazione', shape: 'sphere', size: 'tall', color: 'chalk' },
+  { name: 'Persona', role: '', shape: 'pawn', size: 'medium', color: 'ash' },
+  { name: 'Luogo', role: '', shape: 'arch', size: 'medium', color: 'fjord' },
+  { name: 'Oggetto', role: '', shape: 'pebble', size: 'medium', color: 'sage' },
   { name: 'Neonato / Evento', role: 'Nodo familiare', shape: 'token', size: 'short', color: 'peach' }
 ];
 
@@ -18,6 +21,8 @@ const DEFAULT_PIECE = { name: '', role: '', shape: 'box', size: 'medium', color:
 
 export default function PieceDrawer({ showLabels, pieces, selectedId, onPick, onAddPiece, queuePreview, isDark, isOpen, onOpenChange }) {
   const [draft, setDraft] = useState(DEFAULT_PIECE);
+  const [angle, setAngle] = useState(0);
+  const drag = useRef(null);
   const previewRef = useRef(null);
   const openButtonRef = useRef(null);
   const headingRef = useRef(null);
@@ -26,8 +31,8 @@ export default function PieceDrawer({ showLabels, pieces, selectedId, onPick, on
 
   useEffect(() => {
     if (!isOpen || !queuePreview || !previewRef.current) return;
-    return queuePreview({ shape, size, color }, previewRef.current);
-  }, [isOpen, queuePreview, shape, size, color, isDark]);
+    return queuePreview({ shape, size, color, rotationY: angle }, previewRef.current);
+  }, [isOpen, queuePreview, shape, size, color, isDark, angle]);
 
   useLayoutEffect(() => {
     if (isOpen) headingRef.current?.focus({ preventScroll: true });
@@ -41,8 +46,9 @@ export default function PieceDrawer({ showLabels, pieces, selectedId, onPick, on
 
   const handleCreate = (event) => {
     event.preventDefault();
-    onAddPiece({ ...draft, name: draft.name.trim() || 'Nuovo membro', rotationY: 0, notes: '' });
+    onAddPiece({ ...draft, name: draft.name.trim() || 'Nuovo membro', rotationY: angle, notes: '' });
     setDraft(DEFAULT_PIECE);
+    setAngle(0);
     close();
   };
 
@@ -100,7 +106,23 @@ export default function PieceDrawer({ showLabels, pieces, selectedId, onPick, on
             </button>
           </div>
           <figure className="geno-preview">
-            <canvas ref={previewRef} width="320" height="230" aria-hidden="true" />
+            <canvas ref={previewRef} width="400" height="288" aria-hidden="true"
+              onPointerDown={event => {
+                if (!event.isPrimary) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                drag.current = { x: event.clientX, angle };
+              }}
+              onPointerMove={event => {
+                if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                setAngle(drag.current.angle + (event.clientX - drag.current.x) * .028);
+              }}
+              onLostPointerCapture={() => { drag.current = null; }}
+            />
+            <div className="geno-turn">
+              <button type="button" aria-label="Ruota anteprima a sinistra" onClick={() => setAngle(angle - Math.PI / 4)}><RotateCcw size={16} /></button>
+              <button type="button" aria-label="Azzera rotazione" onClick={() => setAngle(0)}>{((Math.round(angle*180/Math.PI)%360)+360)%360}°</button>
+              <button type="button" aria-label="Ruota anteprima a destra" onClick={() => setAngle(angle + Math.PI / 4)}><RotateCw size={16} /></button>
+            </div>
             <figcaption aria-live="polite">{shapeName} · {sizeName.toLowerCase()} · {colorName}</figcaption>
           </figure>
           <div className="geno-composer-fields">

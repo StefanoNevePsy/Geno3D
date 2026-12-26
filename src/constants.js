@@ -11,6 +11,9 @@ export const PIECE_SHAPES = [
   { id: 'cube', name: 'Cubo', shortName: 'Cubo', desc: 'Figura neutra / infanzia / elemento base', icon: 'cube' },
   { id: 'wedge', name: 'Prisma / Cuneo', shortName: 'Cuneo', desc: 'Divergenza / tensione / direzione marcata', icon: 'wedge' },
   { id: 'sphere', name: 'Sfera su base', shortName: 'Sfera', desc: 'Figura focale / gravidanza / valore simbolico centrale', icon: 'sphere' },
+  { id: 'pawn', name: 'Pedina tornita', shortName: 'Pedina', desc: 'Forma con testa rotonda e base larga', icon: 'user' },
+  { id: 'pebble', name: 'Sasso levigato', shortName: 'Sasso', desc: 'Forma bassa e arrotondata', icon: 'circle' },
+  { id: 'arch', name: 'Arco', shortName: 'Arco', desc: 'Due appoggi con un passaggio al centro', icon: 'arch' },
   { id: 'token', name: 'Dischetto', shortName: 'Disco', desc: 'Neonato / animale d\'affezione / evento nodale', icon: 'circle' }
 ];
 

@@ -653,7 +653,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 .geno-scene[data-placing='true'] .geno-webgl canvas { cursor: crosshair; }
-.geno-scene[data-placing='true'] .geno-piece-label { pointer-events: none; }
+.geno-scene[data-placing='true'] .geno-piece-label[aria-pressed=true] { pointer-events: none; }
+.geno-scene[data-placing='true'] .geno-piece-label[aria-pressed=false]:hover { border-color: var(--accent-pine); background: var(--accent-pine-light); }
 
 .geno-kit {
   flex-shrink: 0;
@@ -1112,4 +1113,75 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .geno-properties-heading h2 { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .geno-patients .btn-scandi-icon { width: 40px; }
+}
+
+.geno-preview { grid-template-rows: auto auto auto; align-content: center; }
+.geno-preview canvas { cursor: grab; touch-action: pan-y; }
+.geno-preview canvas:active { cursor: grabbing; }
+.geno-turn { display: flex; justify-content: center; padding-inline: 3px; }
+.geno-turn button {
+  background: transparent;
+  color: var(--accent-pine);
+  display: grid;
+  place-items: center;
+  font: 600 13px var(--font-main);
+  min-height: 36px;
+  min-width: 32px;
+  width: 42px;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.geno-turn button:hover { background: var(--surface); }
+.geno-composer .geno-shape-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.geno-shape-options button { gap: 5px; padding-inline: 4px; }
+.geno-composer { max-width: 850px; grid-template-columns: 220px minmax(0,1fr); }
+@media (max-width: 780px) {
+  .geno-composer { grid-template-columns: minmax(0,.8fr) minmax(0,1fr); }
+}
+@media (min-width: 561px) and (max-width: 780px) {
+  .geno-composer { grid-template-columns: 155px minmax(0, 1fr); }
+}
+@media (max-width: 370px) {
+  .geno-shape-options button { font-size: 12px; }
+}
+.geno-moments { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.geno-moments button { flex: 1; min-height: 36px; border-color: transparent; background: var(--surface-muted); }
+.geno-moments [aria-pressed=true] { background: var(--accent-pine-light); color: var(--accent-pine); border-color: var(--accent-pine); }
+.geno-moments .geno-clock { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-muted); min-width: 90px; text-align: center; }
+.geno-timeline input { min-width: 0; height: 32px; }
+@media (max-width: 500px) {
+  .geno-moments button { padding: 5px; font-size: 12px; }
+  .geno-moments .geno-clock { width: 100%; }
+}
+
+.geno-export-section:has(.geno-timeline) .geno-export-preview canvas { max-height: 38dvh; }
+.geno-turn button:focus-visible { outline-offset: -2px; }
+@media (max-width: 560px) {
+  .geno-kit:has(.geno-composer) { max-height: 76dvh; }
+  .geno-composer .geno-preview figcaption { padding-block: 0 5px; }
+  .geno-composer .geno-shape-options button { min-height: 34px; }
+  .geno-composer .geno-add-to-tray { position: sticky; bottom: 0; }
+  .geno-export-section:has(.geno-timeline) .geno-export-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .geno-export-section:has(.geno-timeline) .geno-field { min-width: 0; }
+  .geno-export-section:has(.geno-timeline) select { min-width: 0; padding-inline: 5px; font-size: 14px; }
+}
+.geno-piece-label::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: var(--leader, 0);
+  border-left: 1px solid var(--accent-pine);
+  opacity: .7;
+  pointer-events: none;
+}
+.geno-export-section:has(.geno-timeline) .geno-export-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding-block: 6px;
+}
+@container (max-height: 190px) {
+  .geno-stage-tools, .geno-zoom { display: none; }
 }

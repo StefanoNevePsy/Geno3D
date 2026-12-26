@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Pause, Play } from 'lucide-react';
-import { createPhaseComparison, encodeComparisonGif, TIMELINE_DURATION } from '../utils/phaseComparison';
+import { createPhaseComparison, encodeComparisonGif } from '../utils/phaseComparison';
+import { DEFAULT_PHASES } from '../constants';
+import { durationFor, phaseTime } from '../utils/timeline';
 import { triggerDownload } from '../utils/exportUtils';
 
 const MODES = [
@@ -19,6 +21,13 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
   const [view, setView] = useState('top');
   const [reference, setReference] = useState(() => currentPhaseId === 'futuro' ? 2 : 1);
   const [framing, setFraming] = useState('pieces');
+  const [route, setRoute] = useState(() => {
+    const filled = [0,1,2].filter(i => phasesData[DEFAULT_PHASES[i].id].pieces.length);
+    return filled.length >= 2 ? filled : [0,1,2];
+  });
+  const [speed, setSpeed] = useState(1);
+  const [showLinks, setShowLinks] = useState(true);
+  const duration = durationFor(route);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [progress, setProgress] = useState(null);
@@ -45,29 +54,38 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
   useEffect(() => {
     if (canvasRef.current && engineRef.current) {
       try {
-        engineRef.current.draw(canvasRef.current, { mode, view, reference, labels, framing, time });
+        engineRef.current.draw(canvasRef.current, { mode, view, reference, labels, framing, route, showLinks, time });
       } catch {
         setPlaying(false);
         setError('Anteprima non disponibile. Riprova con un’altra vista.');
       }
     }
-  }, [mode, view, reference, labels, framing, time, phasesData, exportApi]);
+  }, [mode, view, reference, labels, framing, route, showLinks, time, phasesData, exportApi]);
 
   useEffect(() => {
     if (!playing) return;
     let start;
     let frame;
+    let last = -Infinity;
+    const pauseOnHide = () => { if (document.hidden) setPlaying(false); };
+    document.addEventListener('visibilitychange', pauseOnHide);
     const update = (now) => {
       start ??= now;
-      const next = Math.min(time + now - start, TIMELINE_DURATION);
-      setTime(next);
-      if (next < TIMELINE_DURATION) frame = requestAnimationFrame(update);
+      const next = Math.min(time + (now - start)*speed, duration);
+      if (next === duration || now-last >= 32) {
+        setTime(next);
+        last = now;
+      }
+      if (next < duration) frame = requestAnimationFrame(update);
       else setPlaying(false);
     };
     frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', pauseOnHide);
+    };
     // Riprende dalla posizione scelta quando parte la riproduzione.
-  }, [playing]);
+  }, [playing, speed, duration]);
 
   const chooseMode = (next) => {
     setPlaying(false);
@@ -80,7 +98,7 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
     const engine = engineRef.current;
     if (!engine || jobRef.current) return;
     setError('');
-    const settings = { mode, view, reference, labels, framing };
+    const settings = { mode, view, reference, labels, framing, route, showLinks };
     const job = new AbortController();
     jobRef.current = job;
     try {
@@ -90,9 +108,9 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
         const blob = await encodeComparisonGif(
           (canvas, at) => engine.draw(canvas, { ...settings, time: at }),
           job.signal,
-          setProgress
+          setProgress, route, speed
         );
-        if (blob && !job.signal.aborted) triggerDownload(blob, 'geno3d-passato-presente-futuro.gif');
+        if (blob && !job.signal.aborted) triggerDownload(blob, `geno3d-${route.map(i => DEFAULT_PHASES[i].id).join('-')}.gif`);
       } else {
         const canvas = document.createElement('canvas');
         [canvas.width, canvas.height] = outputSize(mode, true);
@@ -109,7 +127,7 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
     }
   };
 
-  const empty = ['passato', 'presente', 'futuro'].filter(id => !phasesData[id].pieces.length);
+  const empty = (mode === 'motion' ? route : mode === 'ghost' && reference === 1 ? [0,1] : [0,1,2]).map(i => DEFAULT_PHASES[i].id).filter(id => !phasesData[id].pieces.length);
 
   return (
     <section className="geno-export-section" aria-label="Confronto delle fasi">
@@ -124,7 +142,7 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
       <p className="geno-export-hint">
         {mode === 'side' && 'Passato, Presente e Futuro con lo stesso punto di vista e la stessa scala.'}
         {mode === 'ghost' && 'Le sagome colorate mostrano dove si trovavano i pezzi nelle fasi precedenti.'}
-        {mode === 'motion' && 'I pezzi corrispondenti si spostano e ruotano tra le tre fasi. Gli altri compaiono o scompaiono.'}
+        {mode === 'motion' && 'Scegli quali momenti confrontare e la velocità del movimento.'}
         {empty.length > 0 && <strong> Piano vuoto in {empty.join(', ')}.</strong>}
       </p>
 
@@ -154,6 +172,34 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
             <option value="tray">Vassoio intero</option>
           </select>
         </label>
+        {mode === 'motion' && <>
+          <label className="geno-field">
+            <span>Momenti</span>
+            <select className="scandi-input" value={route.join('')} disabled={progress !== null}
+              onChange={event => {
+                setPlaying(false);
+                setTime(0);
+                setRoute(event.target.value.split('').map(Number));
+              }}>
+              <option value="012">Tutti e tre</option>
+              <option value="01">Passato → Presente</option>
+              <option value="12">Presente → Futuro</option>
+              <option value="02">Passato → Futuro</option>
+            </select>
+          </label>
+          <label className="geno-field">
+            <span>Velocità</span>
+            <select className="scandi-input" value={speed} disabled={progress !== null}
+              onChange={event => setSpeed(Number(event.target.value))}>
+              <option value="0.5">Lenta</option>
+              <option value="1">Normale</option>
+              <option value="1.5">Rapida</option>
+            </select>
+          </label>
+          <label className="geno-export-check">
+            <input type="checkbox" checked={showLinks} onChange={event => setShowLinks(event.target.checked)} disabled={progress !== null} /> Fili
+          </label>
+        </>}
         <label className="geno-export-check">
           <input type="checkbox" checked={labels} onChange={(event) => setLabels(event.target.checked)} disabled={progress !== null} /> Nomi
         </label>
@@ -173,7 +219,7 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
               className="btn-scandi"
               disabled={progress !== null}
               onClick={() => {
-                if (time >= TIMELINE_DURATION) setTime(0);
+                if (time >= duration) setTime(0);
                 setPlaying(!playing);
               }}
             >
@@ -182,7 +228,7 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
             <input
               type="range"
               min="0"
-              max={TIMELINE_DURATION}
+              max={duration}
               value={time}
               aria-label="Posizione nell’animazione"
               disabled={progress !== null}
@@ -192,7 +238,17 @@ export default function PhaseComparison({ labels, setLabels, phasesData, current
               }}
             />
           </div>
-          <p className="geno-export-hint">Le corrispondenze usano lo stesso identificativo o un nome univoco. L’animazione mostra i pezzi; i fili sono visibili nel confronto affiancato.</p>
+          <div className="geno-moments" role="group" aria-label="Vai al momento">
+            {route.map((id, index) => (
+              <button type="button" className="btn-scandi" key={id} disabled={progress !== null}
+                aria-pressed={time >= phaseTime(index) && time < phaseTime(index+1)}
+                onClick={() => { setPlaying(false); setTime(phaseTime(index)); }}>
+                {DEFAULT_PHASES[id].shortName}
+              </button>
+            ))}
+            <span className="geno-clock">{(time/speed/1000).toFixed(1)} / {(duration/speed/1000).toFixed(1)} s</span>
+          </div>
+          <p className="geno-export-hint">Per seguire lo stesso pezzo, copialo tra i momenti o usa un nome univoco. La GIF conserva la velocità scelta.</p>
         </>
       )}
 

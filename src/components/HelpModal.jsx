@@ -56,12 +56,12 @@ export default function HelpModal({ isOpen, onClose }) {
           <h3>I primi gesti</h3>
           <ol>
             <li>Apri <strong>Aggiungi pezzo</strong> e guarda come cambia l’anteprima mentre scegli forma, altezza e colore.</li>
-            <li>Quando ti rappresenta ciò che hai in mente, premi <strong>Aggiungi al piano</strong>.</li>
+            <li>Trascina l’anteprima per girarla, oppure usa le frecce. Tocca i gradi per tornare alla posizione iniziale. Quando hai scelto, premi <strong>Aggiungi al piano</strong>.</li>
             <li>Trascina il pezzo, oppure scegli <strong>Sposta</strong> e indica dove metterlo sul piano.</li>
             <li>Usa <strong>Gira</strong> per orientarlo o <strong>Postura</strong> per inclinarlo o ribaltarlo. Apri <strong>Modifica</strong> per regolare sguardo e aspetto.</li>
             <li>Se un pezzo è nascosto, scegli il suo nome nella barra in basso. Per rivedere tutto usa <strong>Inquadra</strong> o scegli <strong>Piano intero</strong> in Viste.</li>
             <li>Apri un momento vuoto e scegli <strong>Copia da</strong> per ripartire da una fase già composta. Ogni fase si modifica separatamente.</li>
-            <li>In <strong>Confronta</strong> puoi affiancare le immagini, mostrare le ombre o salvare il movimento in una GIF.</li>
+            <li>In <strong>Confronta</strong> puoi affiancare le immagini, mostrare le ombre o salvare il movimento in una GIF. In Animazione scegli due o tre momenti, regola la velocità e decidi se mostrare i fili.</li>
           </ol>
         </div>
 

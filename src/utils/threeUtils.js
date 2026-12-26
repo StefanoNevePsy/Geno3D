@@ -1,12 +1,13 @@
+import { tiltedBounds } from './pieceGeometry.js';
+export { createPieceGeometry } from './pieceGeometry.js';
 import * as THREE from 'three';
-import { PIECE_COLORS, PIECE_SIZES, LINK_TYPES } from '../constants';
+import { PIECE_COLORS, LINK_TYPES } from '../constants';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getPieceDimensions } from './physicsUtils';
 
 // Cache globali per evitare allocazioni ridondanti e ridurre il consumo energetico GPU/CPU
 const textureCache = new Map();
 const materialCache = new Map();
-const geometryCache = new Map();
 const sharedHelperGeos = {};
 const sharedHelperMats = {};
 
@@ -238,180 +239,6 @@ export function getPieceMaterial(colorId, isSelected = false) {
   return mat;
 }
 
-// Helper: crea un profilo rettangolare con angoli arrotondati
-function createRoundedRectShape(width, depth, radius) {
-  const shape = new THREE.Shape();
-  const hw = width / 2;
-  const hd = depth / 2;
-  const r = Math.min(radius, hw * 0.45, hd * 0.45);
-
-  shape.moveTo(-hw + r, -hd);
-  shape.lineTo(hw - r, -hd);
-  shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
-  shape.lineTo(hw, hd - r);
-  shape.quadraticCurveTo(hw, hd, hw - r, hd);
-  shape.lineTo(-hw + r, hd);
-  shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
-  shape.lineTo(-hw, -hd + r);
-  shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
-
-  return shape;
-}
-
-// Crea e memorizza in cache la geometria artigianale del pezzo (ottimizzata per fluidità 60fps e raycasting rapido)
-export function createPieceGeometry(shape, sizeId) {
-  const key = `${shape}-${sizeId}`;
-  if (geometryCache.has(key)) return geometryCache.get(key);
-
-  const sizeDef = PIECE_SIZES.find((s) => s.id === sizeId) || PIECE_SIZES[1];
-  const m = sizeDef.multiplier;
-  const h = sizeDef.height;
-  const w = 1.1 * m;
-
-  let geo;
-
-  switch (shape) {
-    case 'cylinder': {
-      const rBot = w * 0.57;
-      const rTop = w * 0.52;
-      const bevel = 0.05 * m;
-      const grooveY = h * 0.76;
-
-      const points = [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(rBot - bevel, 0),
-        new THREE.Vector2(rBot, bevel),
-        new THREE.Vector2(rBot * 0.98, grooveY - 0.08 * m),
-        new THREE.Vector2(rTop * 0.91, grooveY - 0.03 * m),
-        new THREE.Vector2(rTop * 0.87, grooveY),
-        new THREE.Vector2(rTop * 0.92, grooveY + 0.03 * m),
-        new THREE.Vector2(rTop, grooveY + 0.08 * m),
-        new THREE.Vector2(rTop, h - bevel * 1.4),
-        new THREE.Vector2(rTop - bevel * 1.2, h - bevel * 0.3),
-        new THREE.Vector2(rTop * 0.65, h),
-        new THREE.Vector2(0, h)
-      ];
-      geo = new THREE.LatheGeometry(points, 28);
-      break;
-    }
-
-    case 'cube': {
-      const s = 1.45 * m;
-      const bevel = 0.05 * m;
-      const rectShape = createRoundedRectShape(s - bevel * 2, s - bevel * 2, 0.13 * m);
-      geo = new THREE.ExtrudeGeometry(rectShape, {
-        depth: s - bevel * 2,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        curveSegments: 4,
-        steps: 1,
-        bevelSize: bevel,
-        bevelThickness: bevel
-      });
-      geo.rotateX(-Math.PI / 2);
-      geo.computeBoundingBox();
-      geo.translate(0, -geo.boundingBox.min.y, 0);
-      break;
-    }
-
-    case 'wedge': {
-      const baseW = w * 1.15;
-      const depth = w * 1.1;
-      const bevel = 0.04 * m;
-      const shape2d = new THREE.Shape();
-
-      shape2d.moveTo(-baseW / 2, depth * 0.45);
-      shape2d.lineTo(baseW / 2, depth * 0.45);
-      shape2d.lineTo(0, -depth * 0.55);
-      shape2d.closePath();
-
-      geo = new THREE.ExtrudeGeometry(shape2d, {
-        depth: h - bevel * 2,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        curveSegments: 3,
-        steps: 1,
-        bevelSize: bevel,
-        bevelThickness: bevel
-      });
-      geo.rotateX(-Math.PI / 2);
-      geo.computeBoundingBox();
-      geo.translate(0, -geo.boundingBox.min.y, 0);
-      break;
-    }
-
-    case 'sphere': {
-      const radius = w * 0.62;
-      const baseH = 0.36 * m;
-      const points = [];
-
-      points.push(new THREE.Vector2(0, 0));
-      points.push(new THREE.Vector2(radius * 0.78, 0));
-      points.push(new THREE.Vector2(radius * 0.82, baseH * 0.25));
-      points.push(new THREE.Vector2(radius * 0.68, baseH * 0.65));
-      points.push(new THREE.Vector2(radius * 0.52, baseH));
-
-      const centerY = baseH + radius * 0.92;
-      const startAngle = -Math.acos(0.92) + 0.05;
-      const steps = 20;
-      for (let i = 0; i <= steps; i++) {
-        const theta = startAngle + (i / steps) * (Math.PI - startAngle);
-        const rx = Math.sin(theta) * radius;
-        const ry = centerY - Math.cos(theta) * radius;
-        points.push(new THREE.Vector2(Math.max(0, rx), ry));
-      }
-      points.push(new THREE.Vector2(0, centerY + radius));
-
-      geo = new THREE.LatheGeometry(points, 28);
-      break;
-    }
-
-    case 'token': {
-      const diskH = 0.36;
-      const diskR = w * 0.68;
-      const points = [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(diskR - 0.04, 0),
-        new THREE.Vector2(diskR, 0.05),
-        new THREE.Vector2(diskR, diskH - 0.06),
-        new THREE.Vector2(diskR - 0.05, diskH),
-        new THREE.Vector2(diskR * 0.68, diskH),
-        new THREE.Vector2(diskR * 0.6, diskH - 0.035),
-        new THREE.Vector2(0, diskH - 0.035)
-      ];
-      geo = new THREE.LatheGeometry(points, 28);
-      break;
-    }
-
-    case 'box':
-    default: {
-      const bevel = 0.045 * m;
-      const bw = w - bevel * 2;
-      const bd = w * 0.85 - bevel * 2;
-      const rectShape = createRoundedRectShape(bw, bd, 0.11 * m);
-      geo = new THREE.ExtrudeGeometry(rectShape, {
-        depth: h - bevel * 2,
-        bevelEnabled: true,
-        bevelSegments: 2,
-        curveSegments: 4,
-        steps: 1,
-        bevelSize: bevel,
-        bevelThickness: bevel
-      });
-      geo.rotateX(-Math.PI / 2);
-      geo.computeBoundingBox();
-      geo.translate(0, -geo.boundingBox.min.y, 0);
-      break;
-    }
-  }
-
-  geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  geometryCache.set(key, geo);
-  return geo;
-}
-
 // Crea o aggiorna l'intarsio direzionale dello sguardo ("occhio/naso" sul fronte +Z del pezzo)
 export function updateGazePinOnGroup(targetGroup, piece) {
   let pinGroup = targetGroup.getObjectByName('front-dot');
@@ -420,9 +247,9 @@ export function updateGazePinOnGroup(targetGroup, piece) {
     pinGroup.name = 'front-dot';
 
     if (!sharedHelperGeos.pinPeg) {
-      sharedHelperGeos.pinPeg = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 12);
+      sharedHelperGeos.pinPeg = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 24);
       sharedHelperGeos.pinPeg.rotateX(Math.PI / 2);
-      sharedHelperGeos.pinRing = new THREE.RingGeometry(0.068, 0.105, 16);
+      sharedHelperGeos.pinRing = new THREE.RingGeometry(0.064, 0.105, 28);
       sharedHelperMats.pinDark = new THREE.MeshStandardMaterial({
         color: '#232B26',
         roughness: 0.35,
@@ -461,7 +288,6 @@ export function updateGazePinOnGroup(targetGroup, piece) {
 // garantendo che il punto più basso del pezzo poggi sempre esattamente sul piano d'appoggio (y = 0 locale) senza compenetrare il tavolo
 const _tempEuler = new THREE.Euler();
 const _tempQuat = new THREE.Quaternion();
-const _tempCorner = new THREE.Vector3();
 
 export function applyPieceTransform3D(meshGroup, piece) {
   meshGroup.position.set(piece.x, piece.y || 0, piece.z);
@@ -484,33 +310,8 @@ export function applyPieceTransform3D(meshGroup, piece) {
   tiltGroup.quaternion.copy(_tempQuat);
 
   const mainMesh = tiltGroup.getObjectByName('piece-body');
-  const bbox = mainMesh?.geometry?.boundingBox;
-
-  if (bbox) {
-    let minY = Infinity;
-    const min = bbox.min;
-    const max = bbox.max;
-
-    for (let ix = 0; ix < 2; ix++) {
-      for (let iy = 0; iy < 2; iy++) {
-        for (let iz = 0; iz < 2; iz++) {
-          _tempCorner.set(
-            ix ? max.x : min.x,
-            iy ? max.y : min.y,
-            iz ? max.z : min.z
-          );
-          _tempCorner.applyQuaternion(_tempQuat);
-          if (_tempCorner.y < minY) {
-            minY = _tempCorner.y;
-          }
-        }
-      }
-    }
-
-    tiltGroup.position.set(0, -minY, 0);
-  } else {
-    tiltGroup.position.set(0, 0, 0);
-  }
+  const min = mainMesh ? tiltedBounds(mainMesh.geometry, rx, rz).min : 0;
+  tiltGroup.position.set(0, -min, 0);
 }
 
 // Costruisce la geometria 3D specifica per ciascuno dei 5 tipi di filo relazionale sistemico
