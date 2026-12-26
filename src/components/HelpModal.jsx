@@ -1,3 +1,4 @@
+import SessionDialog from './SessionDialog';
 import React from 'react';
 import { X, BookOpen } from 'lucide-react';
 
@@ -5,22 +6,9 @@ export default function HelpModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'var(--overlay)',
-        backdropFilter: 'blur(6px)',
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}
-      onClick={onClose}
-    >
+    <SessionDialog name="Guida" onClose={onClose}>
       <div
-        className="scandi-panel scandi-panel-floating"
+        className="scandi-panel scandi-panel-floating geno-help"
         style={{
           width: '660px',
           maxWidth: '100%',
@@ -71,6 +59,9 @@ export default function HelpModal({ isOpen, onClose }) {
             <li>Quando ti rappresenta ciò che hai in mente, premi <strong>Aggiungi al piano</strong>.</li>
             <li>Trascina il pezzo, oppure scegli <strong>Sposta</strong> e indica dove metterlo sul piano.</li>
             <li>Usa <strong>Gira</strong> per orientarlo o <strong>Postura</strong> per inclinarlo o ribaltarlo. Apri <strong>Modifica</strong> per regolare sguardo e aspetto.</li>
+            <li>Se un pezzo è nascosto, scegli il suo nome nella barra in basso. Per rivedere tutto usa <strong>Inquadra</strong> o scegli <strong>Piano intero</strong> in Viste.</li>
+            <li>Apri un momento vuoto e scegli <strong>Copia da</strong> per ripartire da una fase già composta. Ogni fase si modifica separatamente.</li>
+            <li>In <strong>Confronta</strong> puoi affiancare le immagini, mostrare le ombre o salvare il movimento in una GIF.</li>
           </ol>
         </div>
 
@@ -182,6 +173,6 @@ export default function HelpModal({ isOpen, onClose }) {
           Torna alla scultura
         </button>
       </div>
-    </div>
+    </SessionDialog>
   );
 }

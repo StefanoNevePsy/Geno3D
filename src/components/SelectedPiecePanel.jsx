@@ -14,6 +14,8 @@ export default function SelectedPiecePanel({
   pieces,
   links,
   onUpdatePiece,
+  onAdjustStart,
+  onAdjustEnd,
   onDeselect,
   onStartPlacement,
   onRotate,
@@ -137,6 +139,12 @@ export default function SelectedPiecePanel({
                 <span>{label} <small>{value}°</small></span>
                 <input
                   type="range"
+                  onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    onAdjustStart();
+                  }}
+                  onLostPointerCapture={onAdjustEnd}
+                  onBlur={onAdjustEnd}
                   min={min}
                   max={max}
                   value={value}

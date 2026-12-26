@@ -16,7 +16,10 @@ export default function CameraControlsBar({ onSelectView, showLabels, onToggleLa
           <option value="isometric">Isometrica 45°</option>
           <option value="top">Pianta dall’alto</option>
           <option value="front">Vista frontale</option>
-          <option value="right">Vista laterale</option>
+          <option value="right">Da destra</option>
+          <option value="left">Da sinistra</option>
+          <option value="back">Da dietro</option>
+          <option value="tray">Piano intero</option>
         </select>
       </label>
       <button type="button" onClick={() => onSelectView('fit')} className="btn-scandi" title="Inquadra tutti i membri">

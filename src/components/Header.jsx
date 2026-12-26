@@ -50,6 +50,7 @@ export default function Header({
           alert('Errore nella lettura del file JSON: formato non valido.');
         }
       };
+      reader.onerror = () => alert('Impossibile leggere il file. Verifica che sia disponibile sul dispositivo.');
       reader.readAsText(file);
     }
     e.target.value = '';
@@ -128,7 +129,7 @@ export default function Header({
           >
             <FolderOpen size={15} color="var(--accent-pine)" />
             <span className="geno-patient-name">
-              {activePatientName || 'Caso Attivo'}
+              {activePatientName || 'Archivio'}
             </span>
             <span
               style={{

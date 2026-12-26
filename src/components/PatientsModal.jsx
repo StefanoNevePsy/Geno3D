@@ -1,3 +1,4 @@
+import SessionDialog from './SessionDialog';
 import React, { useState, useRef } from 'react';
 import {
   X,
@@ -57,6 +58,8 @@ export default function PatientsModal({
       patientName: newPatientName.trim() || `Paziente ${records.length + 1}`,
       sessionTitle: newSessionTitle.trim() || `Seduta del ${new Date().toLocaleDateString('it-IT')}`
     });
+    onClose();
+    setSearchQuery('');
     setNewPatientName('');
     setNewSessionTitle('');
   };
@@ -73,6 +76,7 @@ export default function PatientsModal({
           alert('Errore nella lettura del file JSON: formato non valido.');
         }
       };
+      reader.onerror = () => alert('Impossibile leggere il file. Verifica che sia disponibile sul dispositivo.');
       reader.readAsText(file);
     }
     e.target.value = '';
@@ -88,22 +92,9 @@ export default function PatientsModal({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'var(--overlay)',
-        backdropFilter: 'blur(6px)',
-        zIndex: 1100,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}
-      onClick={onClose}
-    >
+    <SessionDialog name="Archivio delle sedute" onClose={onClose}>
       <div
-        className="scandi-panel scandi-panel-floating"
+        className="scandi-panel scandi-panel-floating geno-patients"
         style={{
           width: '840px',
           maxWidth: '100%',
@@ -120,7 +111,7 @@ export default function PatientsModal({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
           <div>
             <h2 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Gestione Pazienti, Genogrammi e Pulizia Piatto
+              Archivio delle sedute
             </h2>
             <p
               style={{
@@ -134,7 +125,7 @@ export default function PatientsModal({
               }}
             >
               <ShieldCheck size={15} />
-              Archivio 100% locale e offline: nessun dato viene mai inviato a server esterni o cloud.
+              Le schede restano in questo browser. Scarica una copia prima di cancellarne i dati.
             </p>
           </div>
           <button onClick={onClose} className="btn-scandi btn-scandi-icon" aria-label="Chiudi gestione pazienti">
@@ -157,10 +148,11 @@ export default function PatientsModal({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                Scheda Genogramma Attivo
+                Scheda attiva
               </h3>
 
               {/* Azioni sul Piatto (Svuota Piatto) */}
+              <details className="geno-reset"><summary>Gestisci il piano</summary>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
@@ -172,12 +164,13 @@ export default function PatientsModal({
                   style={{ fontSize: '12px', padding: '5px 10px' }}
                   title="Toglie tutti i pezzi e i fili dalla fase temporale corrente lasciando il piatto vuoto"
                 >
-                  <Eraser size={13} /> Svuota Piatto (Fase attuale)
+                  <Eraser size={13} /> Svuota fase
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
+                    if (!window.confirm('Svuotare passato, presente e futuro della scheda attiva?')) return;
                     onClearAllPhasesTray();
                     onClose();
                   }}
@@ -185,12 +178,13 @@ export default function PatientsModal({
                   style={{ fontSize: '12px', padding: '5px 10px' }}
                   title="Svuota tutti i pezzi da Passato, Presente e Futuro per questo genogramma"
                 >
-                  <Trash2 size={13} /> Svuota Tutte le 3 Fasi
+                  <Trash2 size={13} /> Svuota le tre fasi
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
+                    if (!window.confirm('Sostituire le tre fasi della scheda attiva con quelle di esempio?')) return;
                     onLoadDemoPreset();
                     onClose();
                   }}
@@ -198,17 +192,17 @@ export default function PatientsModal({
                   style={{ fontSize: '12px', padding: '5px 10px' }}
                   title="Ripristina i pezzi del caso clinico dimostrativo"
                 >
-                  <Sparkles size={13} /> Carica Caso Dimostrativo
+                  <Sparkles size={13} /> Carica esempio
                 </button>
-              </div>
+              </div></details>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: '10px' }}>
               <div>
-                <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-                  Codice / Identificativo Paziente
+                <label htmlFor="record-0" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Codice o iniziali
                 </label>
-                <input
+                <input id="record-0"
                   type="text"
                   className="scandi-input"
                   value={activeRecord.patientName || ''}
@@ -218,10 +212,10 @@ export default function PatientsModal({
               </div>
 
               <div>
-                <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-                  Seduta / Riferimento
+                <label htmlFor="record-1" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Titolo della seduta
                 </label>
-                <input
+                <input id="record-1"
                   type="text"
                   className="scandi-input"
                   value={activeRecord.sessionTitle || ''}
@@ -231,11 +225,10 @@ export default function PatientsModal({
               </div>
 
               <div>
-                <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-                  Note Generali della Seduta
+                <label htmlFor="record-2" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                  Note della seduta
                 </label>
-                <input
-                  type="text"
+                <textarea rows={3} id="record-2"
                   className="scandi-input"
                   value={activeRecord.sessionNotes || ''}
                   onChange={(e) => onUpdateActiveRecordMeta({ sessionNotes: e.target.value })}
@@ -261,31 +254,31 @@ export default function PatientsModal({
           }}
         >
           <div>
-            <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-              Nuovo Paziente / Caso (parte con il piatto vuoto)
+            <label htmlFor="record-3" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+              Nuova scheda
             </label>
-            <input
+            <input id="record-3"
               type="text"
               className="scandi-input"
               value={newPatientName}
               onChange={(e) => setNewPatientName(e.target.value)}
-              placeholder="Codice o iniziali paziente (es. Paziente A.B.)..."
+              placeholder="Codice o iniziali"
             />
           </div>
           <div>
-            <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
-              Titolo Seduta (opzionale)
+            <label htmlFor="record-4" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+              Titolo facoltativo
             </label>
-            <input
+            <input id="record-4"
               type="text"
               className="scandi-input"
               value={newSessionTitle}
               onChange={(e) => setNewSessionTitle(e.target.value)}
-              placeholder="es. Prima scultura familiare..."
+              placeholder="Es. Prima seduta"
             />
           </div>
           <button type="submit" className="btn-scandi btn-scandi-primary" style={{ height: '35px' }}>
-            <Plus size={15} /> Crea Nuovo (Piatto Vuoto)
+            <Plus size={15} /> Crea scheda
           </button>
         </form>
 
@@ -293,7 +286,7 @@ export default function PatientsModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <h3 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Genogrammi Salvati sul Dispositivo ({records.length})
+              Schede salvate ({records.length})
             </h3>
 
             <div style={{ position: 'relative', width: '240px' }}>
@@ -310,7 +303,7 @@ export default function PatientsModal({
               <input
                 type="text"
                 className="scandi-input"
-                value={searchQuery}
+                aria-label="Cerca nelle schede" value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cerca paziente o seduta..."
                 style={{ paddingLeft: '30px', height: '30px', fontSize: '12px' }}
@@ -328,6 +321,7 @@ export default function PatientsModal({
               paddingRight: '2px'
             }}
           >
+            {filteredRecords.length === 0 && <p role="status">Nessuna scheda trovata. Prova con un altro nome.</p>}
             {filteredRecords.map((rec) => {
               const isCurrent = rec.id === activeRecordId;
               const dateFormatted = rec.updatedAt
@@ -342,7 +336,7 @@ export default function PatientsModal({
 
               return (
                 <div
-                  key={rec.id}
+                  key={rec.id} className="geno-record"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -387,7 +381,7 @@ export default function PatientsModal({
                     </div>
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                       {countTotalPieces(rec)} pezzi totali nelle 3 fasi • Ultima modifica: {dateFormatted}
-                      {rec.sessionNotes ? ` • "${rec.sessionNotes}"` : ''}
+
                     </span>
                   </div>
 
@@ -418,7 +412,10 @@ export default function PatientsModal({
 
                     <button
                       type="button"
-                      onClick={() => onDuplicateRecord(rec.id)}
+                      onClick={() => {
+                        onDuplicateRecord(rec.id);
+                        setSearchQuery('');
+                      }}
                       className="btn-scandi"
                       style={{ padding: '5px 8px', fontSize: '11.5px' }}
                       title="Duplica questo genogramma (es. per nuova seduta dello stesso paziente)"
@@ -464,7 +461,7 @@ export default function PatientsModal({
               style={{ fontSize: '12px' }}
               title="Salva tutti i pazienti e genogrammi in un unico file di backup locale (.JSON)"
             >
-              <Download size={14} /> Esporta Intero Archivio Pazienti (.JSON)
+              <Download size={14} /> Scarica archivio JSON
             </button>
 
             <button
@@ -474,7 +471,7 @@ export default function PatientsModal({
               style={{ fontSize: '12px' }}
               title="Importa un file .JSON (singolo paziente oppure intero archivio multi-paziente)"
             >
-              <Upload size={14} /> Importa Paziente o Archivio (.JSON)
+              <Upload size={14} /> Importa JSON
             </button>
             <input
               ref={fileInputRef}
@@ -495,6 +492,6 @@ export default function PatientsModal({
           </button>
         </div>
       </div>
-    </div>
+    </SessionDialog>
   );
 }

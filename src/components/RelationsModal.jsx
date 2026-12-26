@@ -1,3 +1,4 @@
+import SessionDialog from './SessionDialog';
 import React, { useState, useEffect } from 'react';
 import { X, Trash2, Plus } from 'lucide-react';
 import { LINK_TYPES } from '../constants';
@@ -44,13 +45,17 @@ export default function RelationsModal({
     }
   };
 
-  if (!isOpen) return null;
-
   const existingLinkBetweenPair = links.find(
     (l) =>
       (l.sourceId === sourceId && l.targetId === targetId) ||
       (l.sourceId === targetId && l.targetId === sourceId)
   );
+
+  useEffect(() => {
+    if (isOpen) setLinkType(existingLinkBetweenPair?.type ?? 'positive');
+  }, [isOpen, sourceId, targetId, existingLinkBetweenPair?.type]);
+
+  if (!isOpen) return null;
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -70,22 +75,9 @@ export default function RelationsModal({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'var(--overlay)',
-        backdropFilter: 'blur(6px)',
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}
-      onClick={onClose}
-    >
+    <SessionDialog name="Legami" onClose={onClose}>
       <div
-        className="scandi-panel scandi-panel-floating"
+        className="scandi-panel scandi-panel-floating geno-relations"
         style={{
           width: '540px',
           maxWidth: '100%',
@@ -102,10 +94,10 @@ export default function RelationsModal({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Fili e Legami Relazionali
+              Legami
             </h2>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '3px' }}>
-              Traccia o modifica le connessioni sistemiche tra i membri della famiglia
+              Scegli due pezzi e il filo che li unisce.
             </p>
           </div>
           <button onClick={onClose} className="btn-scandi btn-scandi-icon" aria-label="Chiudi">
@@ -114,7 +106,7 @@ export default function RelationsModal({
         </div>
 
         {/* Form nuovo legame */}
-        <form
+        {pieces.length < 2 ? <p className="geno-export-hint">Aggiungi almeno due pezzi sul piano per poterli collegare.</p> : <form
           onSubmit={handleCreate}
           style={{
             background: 'var(--surface-muted)',
@@ -129,11 +121,11 @@ export default function RelationsModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>
               <label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Dal membro:
+                Primo pezzo
               </label>
               <select
                 className="scandi-input"
-                value={sourceId}
+                aria-label="Primo pezzo" value={sourceId}
                 onChange={(e) => handleSourceChange(e.target.value)}
               >
                 {pieces.map((p) => (
@@ -146,11 +138,11 @@ export default function RelationsModal({
 
             <div>
               <label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Al membro:
+                Secondo pezzo
               </label>
               <select
                 className="scandi-input"
-                value={targetId}
+                aria-label="Secondo pezzo" value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
               >
                 {pieces
@@ -166,7 +158,7 @@ export default function RelationsModal({
 
           <div>
             <label style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
-              Qualità del legame sistemico:
+              Tipo di legame
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
               {LINK_TYPES.map((lt) => (
@@ -213,13 +205,13 @@ export default function RelationsModal({
           <button
             type="submit"
             className="btn-scandi btn-scandi-primary"
-            disabled={!sourceId || !targetId || sourceId === targetId}
+            disabled={!sourceId || !targetId || sourceId === targetId || existingLinkBetweenPair?.type === linkType}
             style={{ marginTop: '4px' }}
           >
             <Plus size={15} />
-            {existingLinkBetweenPair ? 'Aggiorna Filo Relazionale Esistente' : 'Aggiungi Filo Relazionale'}
+            {existingLinkBetweenPair ? 'Aggiorna legame' : 'Aggiungi legame'}
           </button>
-        </form>
+        </form>}
 
         {/* Lista legami esistenti */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -258,7 +250,12 @@ export default function RelationsModal({
                       borderRadius: '8px'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button className="geno-link-edit" type="button" title="Modifica legame"
+                      onClick={event => {
+                        setSourceId(link.sourceId);
+                        setTargetId(link.targetId);
+                        event.currentTarget.closest('dialog').querySelector('select')?.focus();
+                      }}>
                       <div
                         style={{
                           width: '12px',
@@ -270,10 +267,10 @@ export default function RelationsModal({
                       <span style={{ fontSize: '13px', fontWeight: 600 }}>
                         {getPieceName(link.sourceId)} ↔ {getPieceName(link.targetId)}
                       </span>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                        ({typeDef.shortLabel})
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        {typeDef.shortLabel} · Modifica
                       </span>
-                    </div>
+                    </button>
 
                     <button
                       onClick={() => onDeleteLink(link.id)}
@@ -289,6 +286,6 @@ export default function RelationsModal({
           )}
         </div>
       </div>
-    </div>
+    </SessionDialog>
   );
 }

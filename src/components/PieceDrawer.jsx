@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { PIECE_SHAPES, PIECE_SIZES, PIECE_COLORS } from '../constants';
+import ShapeIcon from './ShapeIcon';
 import PieceAppearanceFields from './PieceAppearanceFields';
 
 const PRESETS = [
@@ -15,7 +16,7 @@ const PRESETS = [
 
 const DEFAULT_PIECE = { name: '', role: '', shape: 'box', size: 'medium', color: 'ash' };
 
-export default function PieceDrawer({ onAddPiece, queuePreview, isDark, isOpen, onOpenChange }) {
+export default function PieceDrawer({ showLabels, pieces, selectedId, onPick, onAddPiece, queuePreview, isDark, isOpen, onOpenChange }) {
   const [draft, setDraft] = useState(DEFAULT_PIECE);
   const previewRef = useRef(null);
   const openButtonRef = useRef(null);
@@ -60,17 +61,36 @@ export default function PieceDrawer({ onAddPiece, queuePreview, isDark, isOpen, 
         }
       }}
     >
-      <button
-        ref={openButtonRef}
-        type="button"
-        className="btn-scandi btn-scandi-primary geno-kit-toggle"
-        onClick={() => onOpenChange(!isOpen)}
-        aria-expanded={isOpen}
-        aria-controls="geno-kit-options"
-        hidden={isOpen}
-      >
-        <Plus size={17} aria-hidden="true" /> Aggiungi pezzo
-      </button>
+      <div className="geno-roster" hidden={isOpen}>
+        <button
+          ref={openButtonRef}
+          type="button"
+          className="btn-scandi btn-scandi-primary geno-kit-toggle"
+          onClick={() => onOpenChange(!isOpen)}
+          aria-expanded={isOpen}
+          aria-controls="geno-kit-options"
+          hidden={isOpen}
+        >
+          <Plus size={17} aria-hidden="true" /> Aggiungi pezzo
+        </button>
+        {pieces.length > 0 && (
+          <div role="group" aria-label="Trova un pezzo">
+            {pieces.map((piece, index) => {
+              const name = showLabels && piece.name ? piece.name : `Pezzo ${index + 1}`;
+              return (
+                <button type="button" key={piece.id} aria-label={`Trova ${name} · ${index + 1}`} aria-pressed={piece.id === selectedId}
+                  className="btn-scandi" title={name}
+                  onClick={() => onPick(piece.id)}>
+                  <span style={{ background: PIECE_COLORS.find(color => color.id === piece.color)?.hex }}>
+                    <ShapeIcon shapeId={piece.shape} />
+                  </span>
+                  <span>{name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {isOpen && (
         <form id="geno-kit-options" className="geno-composer" onSubmit={handleCreate}>
           <div className="geno-composer-heading">

@@ -731,33 +731,42 @@ export default function GenoCanvas({
       const factor = cameraView === 'zoom-in' ? 0.77 : 1.3;
       offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance));
       animateCamera(offset.add(target), target);
-    } else if (cameraView === 'fit' && pieces.length > 0) {
-      const sphere = computePiecesBounds(pieces).getBoundingSphere(new THREE.Sphere());
-      const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-      const narrowFov = Math.atan(Math.tan(halfFov) * Math.min(camera.aspect, 1));
-      const distance = Math.max(6, sphere.radius * 1.15 / Math.sin(narrowFov));
-      const offset = new THREE.Vector3(0, 0.68, 0.78).setLength(distance);
-      animateCamera(offset.add(sphere.center), sphere.center);
     } else {
-      const projection = cameraView === 'fit'
-        ? STUDIO_VIEW
-        : CAMERA_PROJECTIONS.find((view) => view.id === cameraView);
-      if (projection?.position) {
-        const target = new THREE.Vector3(...projection.target);
-        const offset = new THREE.Vector3(...projection.position).sub(target);
-        const aspect = Math.min(camera.aspect, 1);
-        if (projection.id === 'top') {
-          const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-          offset.setLength((TRAY_RADIUS + 1.3) / (Math.tan(halfFov) * aspect));
-        } else {
-          offset.multiplyScalar(TRAY_VIEW_SCALE / aspect);
+      const projection = CAMERA_PROJECTIONS.find(view => view.id === cameraView) ?? STUDIO_VIEW;
+      const direction = new THREE.Vector3(...projection.position).sub(new THREE.Vector3(...projection.target)).normalize();
+      const focused = pieces.filter(piece => piece.id === selectedPieceId);
+      const group = cameraView === 'focus' && focused.length ? focused : pieces;
+      const full = !group.length || cameraView === 'tray';
+      const bounds = computePiecesBounds(group);
+      const target = full ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3());
+      const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      let distance = 9;
+      if (full) {
+        distance = (TRAY_RADIUS + 1.5) / (tan * Math.min(camera.aspect, 1));
+      } else {
+        // Fit each corner in perspective, reserving room for names and controls.
+        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+        const up = direction.clone().cross(right);
+        const point = new THREE.Vector3();
+        const { width, height } = mountRef.current.getBoundingClientRect();
+        const aspect = width / height || camera.aspect;
+        const horizontal = Math.max(0.55, 1 - 108 / width) * aspect;
+        const vertical = Math.max(0.4, 1 - 192 / height);
+        for (const x of [bounds.min.x, bounds.max.x]) {
+          for (const y of [bounds.min.y, bounds.max.y + 0.5]) {
+            for (const z of [bounds.min.z, bounds.max.z]) {
+              point.set(x, y, z).sub(target);
+              const extent = Math.max(Math.abs(point.dot(right)) / horizontal, Math.abs(point.dot(up)) / vertical);
+              distance = Math.max(distance, point.dot(direction) + extent * 1.08 / tan);
+            }
+          }
         }
-        animateCamera(offset.add(target), target);
       }
+      animateCamera(direction.multiplyScalar(distance).add(target), target);
     }
 
     onCameraViewHandled?.();
-  }, [cameraView, pieces, animateCamera, onCameraViewHandled]);
+  }, [cameraView, pieces, selectedPieceId, animateCamera, onCameraViewHandled]);
 
   const queuePiecePreview = useCallback((piece, canvas) => {
     const request = { piece, canvas };
@@ -834,7 +843,7 @@ export default function GenoCanvas({
         return canvas ? canvas.toDataURL('image/png') : null;
       },
 
-      renderCompositeSheetDataUrl: ({ includeLabels = true, resolutionScale = 1, framing = 'pieces' } = {}) => {
+      renderCompositeSheetDataUrl: ({ includeLabels = true, includeNotes = false, resolutionScale = 1, framing = 'pieces' } = {}) => {
         wakeUpRenderRef.current();
         const canvas = renderMultiProjectionSheet({
           renderer: rendererRef.current,
@@ -844,6 +853,7 @@ export default function GenoCanvas({
           links,
           currentPhaseId,
           includeLabels,
+          includeNotes,
           gazeIndicator: gazeIndicatorRef.current,
           resolutionScale,
           framing
@@ -879,17 +889,18 @@ export default function GenoCanvas({
         }
       },
 
-      downloadCompositeSheet: ({ includeLabels = true, resolutionScale = 1, framing = 'pieces' } = {}) => {
+      downloadCompositeSheet: ({ includeLabels = true, includeNotes = false, resolutionScale = 1, framing = 'pieces' } = {}) => {
         const dateStr = new Date().toISOString().slice(0, 10);
-        const dataUrl = api.renderCompositeSheetDataUrl({ includeLabels, resolutionScale, framing });
+        const dataUrl = api.renderCompositeSheetDataUrl({ includeLabels, includeNotes, resolutionScale, framing });
         if (dataUrl) {
           triggerDownload(dataUrl, `geno3d-${currentPhaseId}-tavola-proiezioni-${dateStr}.png`);
         }
       },
 
-      export3D: ({ format = 'glb', includeTray = true, includeLinks = true } = {}) => {
+      export3D: ({ includeLabels = true, format = 'glb', includeTray = true, includeLinks = true } = {}) => {
         return exportScene3D({
           format,
+          includeLabels,
           pieceMeshesMap: pieceMeshesRef.current,
           linkMeshesMap: linkMeshesRef.current,
           trayGroup: trayGroupRef.current,

@@ -14,11 +14,10 @@ function outputSize(mode, large) {
   return large ? [1920, 1440] : [800, 600];
 }
 
-export default function PhaseComparison({ phasesData, currentPhaseId, exportApi }) {
+export default function PhaseComparison({ labels, setLabels, phasesData, currentPhaseId, exportApi }) {
   const [mode, setMode] = useState('side');
   const [view, setView] = useState('top');
   const [reference, setReference] = useState(() => currentPhaseId === 'futuro' ? 2 : 1);
-  const [labels, setLabels] = useState(true);
   const [framing, setFraming] = useState('pieces');
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -110,6 +109,8 @@ export default function PhaseComparison({ phasesData, currentPhaseId, exportApi 
     }
   };
 
+  const empty = ['passato', 'presente', 'futuro'].filter(id => !phasesData[id].pieces.length);
+
   return (
     <section className="geno-export-section" aria-label="Confronto delle fasi">
       <div className="geno-export-segment" role="group" aria-label="Tipo di confronto">
@@ -124,6 +125,7 @@ export default function PhaseComparison({ phasesData, currentPhaseId, exportApi 
         {mode === 'side' && 'Passato, Presente e Futuro con lo stesso punto di vista e la stessa scala.'}
         {mode === 'ghost' && 'Le sagome colorate mostrano dove si trovavano i pezzi nelle fasi precedenti.'}
         {mode === 'motion' && 'I pezzi corrispondenti si spostano e ruotano tra le tre fasi. Gli altri compaiono o scompaiono.'}
+        {empty.length > 0 && <strong> Piano vuoto in {empty.join(', ')}.</strong>}
       </p>
 
       <div className="geno-export-fields">

@@ -16,11 +16,12 @@ const IMAGE_VIEWS = [
   ['perspective', 'Prospettiva 3D'], ['camera', 'Vista attuale'], ['composite', 'Tavola con più viste']
 ];
 
-export default function ExportModal({ onClose, exportApi, currentPhaseId, phasesData, initialTab, onExportJson }) {
+export default function ExportModal({ onClose, exportApi, currentPhaseId, phasesData, initialTab, showLabels, onExportJson }) {
   const [tab, setTab] = useState(initialTab);
   const [view, setView] = useState('isometric');
   const [framing, setFraming] = useState('pieces');
-  const [includeLabels, setIncludeLabels] = useState(true);
+  const [includeLabels, setIncludeLabels] = useState(showLabels);
+  const [includeNotes, setIncludeNotes] = useState(false);
   const [includeHeader, setIncludeHeader] = useState(false);
   const [preview, setPreview] = useState(null);
   const [format, setFormat] = useState('glb');
@@ -41,16 +42,18 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
     if (!exportApi || tab !== 'images') return;
     const frame = requestAnimationFrame(() => {
       try {
-        const options = { framing, includeLabels, includeHeader };
+        setError('');
+        const options = { framing, includeLabels, includeHeader, includeNotes: includeLabels && includeNotes };
         setPreview(view === 'composite'
           ? exportApi.renderCompositeSheetDataUrl({ ...options, resolutionScale: 0.42 })
           : exportApi.renderProjectionDataUrl({ ...options, projectionId: view, width: 840, height: 630 }));
       } catch {
+        setPreview(null);
         setError('Anteprima non disponibile. Prova un’altra vista.');
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [exportApi, tab, view, framing, includeLabels, includeHeader]);
+  }, [exportApi, tab, view, framing, includeLabels, includeHeader, includeNotes]);
 
   const run = async (action) => {
     setWorking(true);
@@ -64,7 +67,7 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
     }
   };
 
-  const imageOptions = { framing, includeLabels, includeHeader };
+  const imageOptions = { framing, includeLabels, includeHeader, includeNotes: includeLabels && includeNotes };
   const downloadImage = () => run(() => view === 'composite'
     ? exportApi.downloadCompositeSheet(imageOptions)
     : exportApi.downloadProjections({ ...imageOptions, projectionIds: [view] }));
@@ -113,6 +116,11 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
               <label className="geno-export-check">
                 <input type="checkbox" checked={includeLabels} onChange={(event) => setIncludeLabels(event.target.checked)} /> Nomi
               </label>
+              {view === 'composite' && includeLabels && (
+                <label className="geno-export-check">
+                  <input type="checkbox" checked={includeNotes} onChange={event => setIncludeNotes(event.target.checked)} /> Note dei pezzi
+                </label>
+              )}
               {view !== 'composite' && (
                 <label className="geno-export-check">
                   <input type="checkbox" checked={includeHeader} onChange={(event) => setIncludeHeader(event.target.checked)} /> Titolo e legenda
@@ -135,7 +143,7 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
           </section>
         )}
 
-        {tab === 'compare' && <PhaseComparison phasesData={phasesData} currentPhaseId={currentPhaseId} exportApi={exportApi} />}
+        {tab === 'compare' && <PhaseComparison labels={includeLabels} setLabels={setIncludeLabels} phasesData={phasesData} currentPhaseId={currentPhaseId} exportApi={exportApi} />}
 
         {tab === 'scene3d' && (
           <section className="geno-export-section">
@@ -149,11 +157,12 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
                   <option value="stl">STL · stampa 3D</option>
                 </select>
               </label>
+              {format !== 'stl' && <label className="geno-export-check"><input type="checkbox" checked={includeLabels} onChange={event => setIncludeLabels(event.target.checked)} /> Nomi</label>}
               <label className="geno-export-check"><input type="checkbox" checked={includeTray} onChange={(event) => setIncludeTray(event.target.checked)} /> Vassoio</label>
               <label className="geno-export-check"><input type="checkbox" checked={includeLinks} onChange={(event) => setIncludeLinks(event.target.checked)} /> Fili</label>
             </div>
             <div className="geno-export-footer">
-              <button type="button" className="btn-scandi btn-scandi-primary" disabled={working || !exportApi} onClick={() => run(() => exportApi.export3D({ format, includeTray, includeLinks }))}>
+              <button type="button" className="btn-scandi btn-scandi-primary" disabled={working || !exportApi} onClick={() => run(() => exportApi.export3D({ format, includeTray, includeLinks, includeLabels }))}>
                 <Download size={16} /> Esporta scena 3D
               </button>
             </div>
@@ -162,7 +171,7 @@ export default function ExportModal({ onClose, exportApi, currentPhaseId, phases
 
         {tab === 'session' && (
           <section className="geno-export-section">
-            <p className="geno-export-hint">Salva tutte le fasi di questa seduta in un file da importare in Geno3D.</p>
+            <p className="geno-export-hint">Il file JSON contiene tutte le fasi, i nomi e le note della seduta. Conservalo in un luogo sicuro.</p>
             <div className="geno-export-footer">
               <button type="button" className="btn-scandi btn-scandi-primary" onClick={onExportJson}><Download size={16} /> Scarica archivio JSON</button>
             </div>

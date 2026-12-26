@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Columns3, Minus, Move, Plus, RotateCw, SlidersHorizontal } from 'lucide-react';
+import { validArchive, validRecord, mergeBackup } from './utils/archive';
 import GenoCanvas from './components/GenoCanvas';
 import Header from './components/Header';
 import PieceDrawer from './components/PieceDrawer';
@@ -12,6 +13,7 @@ import HelpModal from './components/HelpModal';
 import ExportModal from './components/ExportModal';
 import PatientsModal from './components/PatientsModal';
 import {
+  DEFAULT_PHASES,
   INITIAL_PIECES,
   INITIAL_LINKS,
   INITIAL_PASSATO_PIECES,
@@ -87,34 +89,35 @@ function slugifyFileName(str) {
 }
 
 function loadInitialArchive() {
+  let protectedArchive = false;
   try {
     const savedArchive = localStorage.getItem(ARCHIVE_STORAGE_KEY);
-    if (savedArchive) {
+    if (savedArchive !== null) {
       const parsed = JSON.parse(savedArchive);
-      if (parsed && Array.isArray(parsed.records) && parsed.records.length > 0) {
-        const sanitizedRecords = parsed.records.map((rec) => ({
-          id: rec.id || `patient-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          patientName: rec.patientName || 'Caso Clinico',
-          sessionTitle: rec.sessionTitle || '',
-          sessionNotes: rec.sessionNotes || '',
-          updatedAt: rec.updatedAt || new Date().toISOString(),
-          phasesData: sanitizePhasesData(rec.phasesData)
-        }));
-        const validActiveId = sanitizedRecords.some((r) => r.id === parsed.activeRecordId)
-          ? parsed.activeRecordId
-          : sanitizedRecords[0].id;
-        return {
-          records: sanitizedRecords,
-          activeRecordId: validActiveId
-        };
-      }
+      if (!validArchive(parsed)) throw new Error('Archivio non leggibile');
+      const sanitizedRecords = parsed.records.map((rec) => ({
+        id: rec.id,
+        patientName: rec.patientName || 'Caso Clinico',
+        sessionTitle: rec.sessionTitle || '',
+        sessionNotes: rec.sessionNotes || '',
+        updatedAt: rec.updatedAt || new Date().toISOString(),
+        phasesData: sanitizePhasesData(rec.phasesData)
+      }));
+      const validActiveId = sanitizedRecords.some((r) => r.id === parsed.activeRecordId)
+        ? parsed.activeRecordId
+        : sanitizedRecords[0].id;
+      return {
+        records: sanitizedRecords,
+        activeRecordId: validActiveId
+      };
     }
 
     // Migrazione automatica da eventuale sessione precedente v2
     const legacySaved = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (legacySaved) {
       const parsedLegacy = JSON.parse(legacySaved);
-      if (parsedLegacy && parsedLegacy.presente) {
+      if (!validRecord({ phasesData: parsedLegacy })) throw new Error('Sessione non leggibile');
+      if (parsedLegacy.presente || parsedLegacy.passato || parsedLegacy.futuro) {
         const migratedId = 'patient-migrated-1';
         return {
           records: [
@@ -132,7 +135,7 @@ function loadInitialArchive() {
       }
     }
   } catch {
-    // Fallback al caso predefinito
+    protectedArchive = true;
   }
 
   const defaultId = 'patient-demo-1';
@@ -147,7 +150,7 @@ function loadInitialArchive() {
         phasesData: createDemoPhasesData()
       }
     ],
-    activeRecordId: defaultId
+    protectedArchive, activeRecordId: defaultId
   };
 }
 
@@ -237,15 +240,18 @@ export default function App() {
   // Salva al rilascio del pezzo e quando la pagina viene chiusa durante un gesto.
   const archiveRef = useRef(archive);
   archiveRef.current = archive;
+  const protectedArchive = useRef(Boolean(archive.protectedArchive));
+  const [saveFailed, setSaveFailed] = useState(protectedArchive.current);
   const lastSavedArchive = useRef(null);
   const saveArchive = useCallback(() => {
     const current = archiveRef.current;
-    if (lastSavedArchive.current === current) return;
+    if (protectedArchive.current || lastSavedArchive.current === current) return;
     try {
       localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(current));
       lastSavedArchive.current = current;
+      setSaveFailed(false);
     } catch {
-      // Lo spazio di archiviazione locale può essere esaurito.
+      setSaveFailed(true);
     }
   }, []);
 
@@ -322,23 +328,28 @@ export default function App() {
   }, [dragActive, pushHistorySnapshot]);
 
   const handleSelectPhase = (phaseId) => {
-    if (
-      phaseId === 'futuro' &&
-      (!phasesData.futuro.pieces || phasesData.futuro.pieces.length === 0) &&
-      phasesData.presente.pieces.length > 0
-    ) {
-      pushHistorySnapshot(phasesDataRef.current);
-      setPhasesData((prev) => ({
-        ...prev,
-        futuro: {
-          pieces: JSON.parse(JSON.stringify(prev.presente.pieces)),
-          links: JSON.parse(JSON.stringify(prev.presente.links))
-        }
-      }));
-    }
+    if (phaseId === currentPhaseId) return;
+    setComposerOpen(false);
     setCurrentPhaseId(phaseId);
     setSelectedPieceId(null);
+    setCameraView('fit');
   };
+
+  const copyPhase = (source) => {
+    if (currentPieces.length || !phasesData[source].pieces.length) return;
+    pushHistorySnapshot(phasesData);
+    setPhasesData({ ...phasesData, [currentPhaseId]: structuredClone(phasesData[source]) });
+    setCameraView('fit');
+    setAnnouncement('Pezzi e legami copiati. Puoi modificarli in modo indipendente.');
+  };
+
+  useEffect(() => {
+    setComposerOpen(false);
+    setCameraView('fit');
+    setPastHistory([]);
+    setFutureHistory([]);
+    preDragSnapshotRef.current = null;
+  }, [activeRecordId]);
 
   // Aggiorna un pezzo mantenendo l'aderenza fisica e muovendo/stabilizzando i pezzi impilati sopra
   const handleUpdatePiece = useCallback(
@@ -431,6 +442,7 @@ export default function App() {
         };
       });
       setSelectedPieceId(id);
+      setCameraView('fit');
       setAnnouncement(`${newPiece.name} aggiunto al piano. Puoi trascinarlo oppure scegliere Sposta.`);
     },
     [currentPhaseId, pushHistorySnapshot, setPhasesData]
@@ -641,26 +653,17 @@ export default function App() {
     setSelectedPieceId(null);
   }, []);
 
-  const handleDeleteRecord = useCallback((recordId) => {
-    setArchive((prev) => {
-      if (prev.records.length <= 1) return prev;
-      const target = prev.records.find((r) => r.id === recordId);
-      if (
-        target &&
-        !window.confirm(`Vuoi eliminare definitivamente il genogramma "${target.patientName}" dal dispositivo?`)
-      ) {
-        return prev;
-      }
-      const remaining = prev.records.filter((r) => r.id !== recordId);
-      const nextActiveId =
-        prev.activeRecordId === recordId ? remaining[0].id : prev.activeRecordId;
-      return {
-        records: remaining,
-        activeRecordId: nextActiveId
-      };
-    });
-    setSelectedPieceId(null);
-  }, []);
+  const handleDeleteRecord = (recordId) => {
+    const target = records.find(record => record.id === recordId);
+    if (!target || records.length <= 1 ||
+        !window.confirm(`Eliminare definitivamente la scheda di ${target.patientName} da questo browser?`)) return;
+    const remaining = records.filter(record => record.id !== recordId);
+    setArchive({ records: remaining, activeRecordId: activeRecordId === recordId ? remaining[0].id : activeRecordId });
+    if (activeRecordId === recordId) {
+      setSelectedPieceId(null);
+      setCurrentPhaseId('presente');
+    }
+  };
 
   const handleUpdateActiveRecordMeta = useCallback((partialMeta) => {
     setArchive((prev) => ({
@@ -716,67 +719,26 @@ export default function App() {
     );
   }, [records, activeRecordId]);
 
-  const handleImportJson = useCallback((data) => {
-    if (!data || typeof data !== 'object') return;
-
-    // Caso 1: Archivio multi-paziente completo
-    if (Array.isArray(data.records) && data.records.length > 0) {
-      const importedRecords = data.records.map((rec, idx) => ({
-        id: rec.id || `patient-imp-${Date.now()}-${idx}`,
-        patientName: rec.patientName || `Paziente Importato ${idx + 1}`,
-        sessionTitle: rec.sessionTitle || '',
-        sessionNotes: rec.sessionNotes || '',
-        updatedAt: rec.updatedAt || new Date().toISOString(),
-        phasesData: sanitizePhasesData(rec.phasesData)
-      }));
-
-      setArchive((prev) => {
-        const existingIds = new Set(prev.records.map((r) => r.id));
-        const merged = [...prev.records];
-        for (const imp of importedRecords) {
-          if (existingIds.has(imp.id)) {
-            const idx = merged.findIndex((r) => r.id === imp.id);
-            merged[idx] = imp;
-          } else {
-            merged.unshift(imp);
-          }
-        }
-        return {
-          records: merged,
-          activeRecordId: importedRecords[0].id
-        };
-      });
-      setPastHistory([]);
-      setFutureHistory([]);
-      setSelectedPieceId(null);
+  const handleImportJson = (data) => {
+    const multi = Array.isArray(data?.records);
+    if (!(multi ? validArchive(data) : validRecord(data))) {
+      alert('File non riconosciuto o incompleto. Scegli una scheda o un archivio JSON esportato da Geno 3D. Nessun dato è stato modificato.');
       return;
     }
-
-    // Caso 2: Singolo paziente / singola seduta JSON
-    if (data.phasesData) {
-      const newId = `patient-imp-${Date.now()}`;
-      const importedRecord = {
-        id: newId,
-        patientName:
-          data.patientName || `Paziente Importato (${new Date().toLocaleDateString('it-IT')})`,
-        sessionTitle: data.sessionTitle || 'Seduta Importata',
-        sessionNotes: data.sessionNotes || '',
-        updatedAt: data.updatedAt || new Date().toISOString(),
-        phasesData: sanitizePhasesData(data.phasesData)
-      };
-
-      setArchive((prev) => ({
-        records: [importedRecord, ...prev.records],
-        activeRecordId: newId
-      }));
-      if (data.currentPhaseId) {
-        setCurrentPhaseId(data.currentPhaseId);
-      }
-      setPastHistory([]);
-      setFutureHistory([]);
-      setSelectedPieceId(null);
-    }
-  }, []);
+    const source = multi ? data.records : [data];
+    const incoming = source.map(rec => ({
+      id: multi ? rec.id : crypto.randomUUID(),
+      patientName: rec.patientName || 'Scheda importata',
+      sessionTitle: rec.sessionTitle || '',
+      sessionNotes: rec.sessionNotes || '',
+      updatedAt: rec.updatedAt || new Date().toISOString(),
+      phasesData: sanitizePhasesData(rec.phasesData)
+    }));
+    setArchive(mergeBackup(archive, { records: incoming, activeRecordId: data.activeRecordId }));
+    setCurrentPhaseId(DEFAULT_PHASES.some(phase => phase.id === data.currentPhaseId) ? data.currentPhaseId : 'presente');
+    setSelectedPieceId(null);
+    setIsPatientsModalOpen(false);
+  };
 
   useKeyboardMovement({
     pieceId: selectedPieceId,
@@ -804,9 +766,11 @@ export default function App() {
     };
 
     const handleKeyDown = (e) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || e.isComposing) return;
       const tag = document.activeElement?.tagName?.toLowerCase();
       const isInputFocused = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key !== 'Escape' && (isPatientsModalOpen || isExportModalOpen || isRelationsModalOpen || isHelpModalOpen || composerOpen)) return;
 
       // Undo / Redo
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -1002,7 +966,7 @@ export default function App() {
       <Header
         currentPhaseId={currentPhaseId}
         onSelectPhase={handleSelectPhase}
-        activePatientName={activeRecord?.patientName}
+        activePatientName={showLabels ? activeRecord?.patientName : 'Archivio'}
         totalPatientsCount={records.length}
         onOpenPatientsModal={() => setIsPatientsModalOpen(true)}
         linkCount={currentLinks.length}
@@ -1014,6 +978,8 @@ export default function App() {
         isZenMode={isZenMode}
         onToggleZenMode={() => {
           setPlacementPieceId(null);
+          setSelectedPieceId(null);
+          setComposerOpen(false);
           setIsZenMode(!isZenMode);
         }}
         isDark={isDark}
@@ -1023,6 +989,12 @@ export default function App() {
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+
+      {saveFailed && <div className="geno-warning" role="alert">
+        <span>{protectedArchive.current ? 'Archivio locale non leggibile. I dati originali sono rimasti intatti. Stai lavorando su una copia temporanea.' : 'Salvataggio non riuscito. Scarica una copia prima di chiudere la pagina.'}</span>
+        {!protectedArchive.current && <button className="btn-scandi" onClick={saveArchive}>Riprova</button>}
+        <button className="btn-scandi" onClick={handleExportAllRecordsArchive}>Scarica copia</button>
+      </div>}
 
       <div className="geno-workspace" data-inspector={Boolean(showInspector)}>
         <section className="geno-stage" aria-label="Piano di lavoro 3D">
@@ -1035,7 +1007,7 @@ export default function App() {
             onSelectPiece={handleCanvasSelect}
             links={currentLinks}
             currentPhaseId={currentPhaseId}
-            showLabels={showLabels}
+            showLabels={showLabels && !isZenMode}
             cameraView={cameraView}
             onCameraViewHandled={() => setCameraView(null)}
             onRegisterExportApi={setExportApi}
@@ -1095,11 +1067,14 @@ export default function App() {
                   </div>
                 </div>
               )}
-              {currentPieces.length === 0 && (
+              {currentPieces.length === 0 && !composerOpen && (
                 <div className="geno-empty">
-                  <strong>Il piano è vuoto</strong>
-                  <span>Scegli un pezzo per rappresentare una persona o un elemento importante.</span>
+                  <strong>Componi il tuo {currentPhaseId}</strong>
+                  <span>Scegli un pezzo per rappresentare una persona o qualcosa di importante.</span>
                   <button type="button" className="btn-scandi" onClick={() => changeComposer(true)}>Scegli il primo pezzo</button>
+                  {DEFAULT_PHASES.filter(phase => phasesData[phase.id].pieces.length > 0).map(phase => (
+                    <button className="btn-scandi" key={phase.id} onClick={() => copyPhase(phase.id)}>Copia da {phase.shortName}</button>
+                  ))}
                 </div>
               )}
               <span className="geno-sr-only" role="status">{announcement}</span>
@@ -1118,6 +1093,8 @@ export default function App() {
               pieces={currentPieces}
               links={currentLinks}
               onUpdatePiece={handleUpdatePiece}
+              onAdjustStart={handleDragStart}
+              onAdjustEnd={handleDragEnd}
               onDeselect={closeInspector}
               onStartPlacement={startPlacement}
               onRotate={rotateSelected}
@@ -1132,6 +1109,14 @@ export default function App() {
 
       {!isZenMode && (
         <PieceDrawer
+          key={`record-${activeRecordId}`}
+          pieces={currentPieces}
+          showLabels={showLabels}
+          selectedId={selectedPieceId}
+          onPick={(id) => {
+            handleCanvasSelect(id);
+            if (id) setCameraView('focus');
+          }}
           onAddPiece={handleAddPiece}
           isOpen={composerOpen}
           onOpenChange={changeComposer}
@@ -1141,6 +1126,7 @@ export default function App() {
       )}
 
       <PatientsModal
+        key={`patients-${activeRecordId}`}
         isOpen={isPatientsModalOpen}
         onClose={() => setIsPatientsModalOpen(false)}
         records={records}
@@ -1150,7 +1136,7 @@ export default function App() {
         onDuplicateRecord={handleDuplicateRecord}
         onUpdateActiveRecordMeta={handleUpdateActiveRecordMeta}
         onDeleteRecord={handleDeleteRecord}
-        onClearCurrentPhaseTray={() => handleClearCurrentPhaseTray(false)}
+        onClearCurrentPhaseTray={() => handleClearCurrentPhaseTray(true)}
         onClearAllPhasesTray={handleClearAllPhasesTray}
         onLoadDemoPreset={handleLoadDemoPreset}
         onExportSingleRecord={handleExportSingleRecord}
@@ -1171,6 +1157,7 @@ export default function App() {
       {exportTab && (
         <ExportModal
           initialTab={exportTab}
+          showLabels={showLabels}
           onClose={() => setExportTab(null)}
           exportApi={exportApi}
           currentPhaseId={currentPhaseId}

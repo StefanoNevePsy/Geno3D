@@ -417,6 +417,7 @@ export function renderMultiProjectionSheet({
   links,
   currentPhaseId,
   includeLabels = true,
+  includeNotes = false,
   gazeIndicator = null,
   resolutionScale = 1,
   framing = 'pieces'
@@ -556,6 +557,9 @@ export function renderMultiProjectionSheet({
   ctx.fillText('MEMBRI DELLA SCULTURA FAMILIARE', innerX, cursorY);
   cursorY += 28 * s;
 
+  const names = new Map(pieces.map((piece, index) => [
+    piece.id, includeLabels && piece.name || 'Pezzo ' + (index + 1)
+  ]));
   pieces.slice(0, 12).forEach((p) => {
     const colorDef = PIECE_COLORS.find((c) => c.id === p.color) || PIECE_COLORS[0];
     const shapeDef = PIECE_SHAPES.find((sh) => sh.id === p.shape) || PIECE_SHAPES[0];
@@ -564,7 +568,7 @@ export function renderMultiProjectionSheet({
     ctx.fillStyle = '#FAF8F4';
     ctx.strokeStyle = '#E6E0D4';
     ctx.lineWidth = 1 * s;
-    const cardH = p.notes ? 64 * s : 46 * s;
+    const cardH = includeLabels && includeNotes && p.notes ? 64 * s : 46 * s;
     roundRect(ctx, innerX, cursorY, innerW, cardH, 10 * s);
     ctx.fill();
     ctx.stroke();
@@ -577,7 +581,7 @@ export function renderMultiProjectionSheet({
 
     ctx.fillStyle = '#1D2421';
     ctx.font = `600 ${Math.round(14 * s)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillText(`${p.name} ${p.role ? `— ${p.role}` : ''}`, innerX + 34 * s, cursorY + 10 * s);
+    ctx.fillText(`${names.get(p.id)} ${includeLabels && p.role ? `— ${p.role}` : ''}`, innerX + 34 * s, cursorY + 10 * s, innerW - 44 * s);
 
     ctx.fillStyle = '#667069';
     ctx.font = `500 ${Math.round(11.5 * s)}px "Plus Jakarta Sans", sans-serif`;
@@ -587,11 +591,11 @@ export function renderMultiProjectionSheet({
       cursorY + 28 * s
     );
 
-    if (p.notes) {
+    if (includeLabels && includeNotes && p.notes) {
       ctx.fillStyle = '#52677A';
       ctx.font = `italic ${Math.round(11.5 * s)}px "Plus Jakarta Sans", sans-serif`;
       const noteTrunc = p.notes.length > 56 ? `${p.notes.slice(0, 56)}…` : p.notes;
-      ctx.fillText(`"${noteTrunc}"`, innerX + 34 * s, cursorY + 45 * s);
+      ctx.fillText(`"${noteTrunc}"`, innerX + 34 * s, cursorY + 45 * s, innerW - 44 * s);
     }
 
     cursorY += cardH + 8 * s;
@@ -605,7 +609,7 @@ export function renderMultiProjectionSheet({
     ctx.fillText(`FILI RELAZIONALI ATTIVI (${links.length})`, innerX, cursorY);
     cursorY += 26 * s;
 
-    const getPName = (id) => pieces.find((item) => item.id === id)?.name || 'Membro';
+    const getPName = (id) => names.get(id) || 'Membro';
 
     links.slice(0, 10).forEach((l) => {
       if (cursorY > contentTop + contentH - 34 * s) return;
@@ -617,7 +621,7 @@ export function renderMultiProjectionSheet({
 
       ctx.fillStyle = '#1D2421';
       ctx.font = `600 ${Math.round(12.5 * s)}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillText(`${getPName(l.sourceId)} ↔ ${getPName(l.targetId)}`, innerX + 28 * s, cursorY);
+      ctx.fillText(`${getPName(l.sourceId)} ↔ ${getPName(l.targetId)}`, innerX + 28 * s, cursorY, 220 * s);
 
       ctx.fillStyle = '#667069';
       ctx.font = `400 ${Math.round(11.5 * s)}px "Plus Jakarta Sans", sans-serif`;
@@ -637,6 +641,7 @@ function buildExportable3DGroup({
   trayGroup,
   pieces,
   includeTray = true,
+  includeLabels = true,
   includeLinks = true
 }) {
   const root = new THREE.Group();
@@ -658,7 +663,8 @@ function buildExportable3DGroup({
       const pin = clonedPiece.getObjectByName('front-dot');
       if (pin) pin.visible = true;
       const safeName = (pieceData?.name || pieceId).replace(/[^a-zA-Z0-9_-]/g, '_');
-      clonedPiece.name = `Membro_${safeName}`;
+      clonedPiece.name = includeLabels ? `Membro_${safeName}` : `Pezzo_${root.children.length + 1}`;
+      if (!includeLabels) clonedPiece.traverse(child => { child.userData = {}; });
       root.add(clonedPiece);
     });
   }
@@ -666,7 +672,8 @@ function buildExportable3DGroup({
   if (includeLinks && linkMeshesMap) {
     linkMeshesMap.forEach((linkGroup, linkId) => {
       const clonedLink = linkGroup.clone(true);
-      clonedLink.name = `Filo_${linkId}`;
+      clonedLink.name = includeLabels ? `Filo_${linkId}` : `Filo_${root.children.length + 1}`;
+      if (!includeLabels) clonedLink.traverse(child => { child.userData = {}; });
       root.add(clonedLink);
     });
   }
@@ -684,6 +691,7 @@ export async function exportScene3D({
   pieces,
   currentPhaseId = 'presente',
   includeTray = true,
+  includeLabels = true,
   includeLinks = true
 }) {
   const exportGroup = buildExportable3DGroup({
@@ -692,6 +700,7 @@ export async function exportScene3D({
     trayGroup,
     pieces,
     includeTray,
+    includeLabels,
     includeLinks
   });
 
